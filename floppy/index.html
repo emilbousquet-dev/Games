@@ -471,7 +471,14 @@
     .tpause { position: absolute; right: calc(12px + env(safe-area-inset-right)); top: 10px; width: 44px; height: 44px; border-radius: 14px; border: 3px solid var(--ink); background: rgba(255,255,255,.9); font: 800 16px var(--font); pointer-events: auto; padding: 0; }
     @media (pointer: coarse) { .corner { display: none; } }
     body.touchy .corner { display: none; }
-    body.touchy .lobby-coins { right: 72px; }
+    /* the lobby buttons stay in the space between the joystick and the action buttons (wrapping to two rows if needed) */
+    body.touchy .lobby-actions { flex-wrap: wrap; justify-content: center; margin-left: calc(175px * var(--ts) / var(--uiz, 1)); margin-right: calc(250px * var(--ts) / var(--uiz, 1)); }
+    body.touchy .lobby-coins { right: calc(72px / var(--uiz, 1)); }
+    /* touch tablets: the player cards stay clear of the joystick and buttons too (the empty "press Space to join" cards are for keyboards) */
+    @media (min-height: 601px) {
+      body.touchy .slot.empty { display: none; }
+      body.touchy .slots { margin-left: calc(175px * var(--ts) / var(--uiz, 1)); margin-right: calc(250px * var(--ts) / var(--uiz, 1)); }
+    } /* clear of the pause button (the menus are zoomed on touch screens) */
     /* short screens (small windows): a smaller lobby. The room code always stays on screen. */
     @media (max-height: 520px) {
       body:not(.touchy) .lobby-top h2, body:not(.touchy) .lobby-top p { display: none; }
