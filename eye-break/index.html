@@ -217,6 +217,8 @@ footer{font-size:14px;color:var(--mute)}
         </div>
         <div class="row" style="margin-top:10px"><button id="test">Test the ring</button></div>
         <label class="chk"><input type="checkbox" id="sAuto"> Start the next round by itself after a short look-far break</label>
+        <label class="chk"><input type="checkbox" id="sWake"> Keep the screen on while the timer runs (so it can ring on a phone)</label>
+        <p class="hint" id="wakeNote" hidden></p>
       </div>
       <div class="box">
         <h3>Notifications</h3>
@@ -277,7 +279,7 @@ footer{font-size:14px;color:var(--mute)}
 const $ = id => document.getElementById(id);
 const BASE = 'Eye break timer';
 const KEY = 'eyebreak.v1';
-const DEF = {work:20, look:20, every:3, long:10, limit:0, goal:120, sound:'bell', vol:70, auto:true, notify:true, checkup:''};
+const DEF = {work:20, look:20, every:3, long:10, limit:0, goal:120, sound:'bell', vol:70, auto:true, notify:true, wake:true, checkup:''};
 const S = {set:{...DEF}, run:{phase:'idle', endsAt:0, left:0, startAt:0, rounds:0, paused:false, outside:false}, days:{}};
 try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) { Object.assign(S.set, j.set || {}); Object.assign(S.run, j.run || {}); S.days = j.days || {}; } } catch (e) {}
 
@@ -444,7 +446,26 @@ function liveWork() { return day().work + (R.phase === 'work' && !R.paused ? Mat
 function addWork(sec) { day().work += Math.max(0, Math.min(sec, S.set.work * 60 + 5)); }
 function check() {
   if (RUN.includes(R.phase) && !R.paused && now() >= R.endsAt) phaseEnd();
-  limitCheck(); render();
+  limitCheck(); render(); wakeSync();
+}
+/* phones stop web pages when the screen turns off, so ask to keep it on while the timer runs */
+let wl = null, wlBusy = false;
+async function wakeSync() {
+  const want = S.set.wake && RUN.includes(R.phase) && !R.paused && !document.hidden;
+  if (wlBusy || want === !!wl) return;
+  wlBusy = true;
+  try {
+    if (want) {
+      if (!navigator.wakeLock) throw new Error('none');
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; });
+      $('wakeNote').hidden = true;
+    } else { await wl.release(); wl = null; }
+  } catch (e) {
+    wl = null;
+    if (want) { S.set.wake = false; $('sWake').checked = false; $('wakeNote').hidden = false; $('wakeNote').textContent = "This browser won't let the page keep the screen on. On a phone, keep the screen on yourself or the ring can't play."; }
+  }
+  wlBusy = false;
 }
 function startWork() {
   au(); flash(false); hideOv();
@@ -556,7 +577,7 @@ document.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const d
 $('cGlasses').onchange = e => { day().glasses = e.target.checked; save(); };
 $('cDrops').onchange = e => { day().drops = e.target.checked; save(); };
 $('cCheck').onchange = e => { S.set.checkup = e.target.value; save(); render(); };
-const FORM = {sWork:'work', sLook:'look', sEvery:'every', sLong:'long', sLimit:'limit', sGoal:'goal', sSound:'sound', sVol:'vol', sAuto:'auto', sNotify:'notify'};
+const FORM = {sWork:'work', sLook:'look', sEvery:'every', sLong:'long', sLimit:'limit', sGoal:'goal', sSound:'sound', sVol:'vol', sAuto:'auto', sNotify:'notify', sWake:'wake'};
 function fillForm() {
   for (const id in FORM) { const el = $(id), v = S.set[FORM[id]]; if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v); }
   $('cCheck').value = S.set.checkup || '';

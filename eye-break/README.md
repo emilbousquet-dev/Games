@@ -32,4 +32,10 @@ and after a few rings it tells you it's time for a **long break** and how long i
 
 It saves your settings and stats by itself.
 
+### 📱 On a phone
+
+Download **`eye-break-timer.html`** (it's the same as `index.html`) and open it in **Chrome** (Android) or **Safari** (iPhone).
+Leave **Keep the screen on** ticked and keep the page open, because phones pause web pages when the screen turns off,
+and then it can't ring.
+
 > This timer is a reminder helper. It doesn't treat myopia: always follow your eye doctor's plan.
