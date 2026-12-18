@@ -1,6 +1,9 @@
 # LAB 13 👽🩸
 
-> 🆕 **NEW: [MY LIFE](my-life/README.md)** 👶➡️🧓: a 3D life simulator!
+> 🆕 **NEW: [EYE BREAK TIMER](eye-break/README.md)** 👀⏰: rings every 20 minutes to rest your eyes!
+> Look far away for 20 seconds, and get told when it's time for a long break (and how long). Open `eye-break/index.html`.
+>
+> **[MY LIFE](my-life/README.md)** 👶➡️🧓: a 3D life simulator!
 > Live a whole life from baby to old-timer by making choices. Be 😇 good, 😈 evil or 🤡 funny. Open `my-life/index.html` to play.
 >
 > 🌱 **PLANNING: [GROW A MONSTER](grow-a-monster/PLAN.md)** 👹: our first Roblox game!

@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eye break timer</title>
+<meta name="claude:search" content="A kid-friendly eye break timer that rings every 20 minutes to remind you to look at something far away for 20 seconds, and calls a longer rest break every hour, saying how long it lasts. It counts close-up time, breaks taken and time outside, shows a 7-day chart and eye-care tips, all over a bright hillside landscape. Also called a 20-20-20 timer or a screen break reminder.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1730);--ink:light-dark(#10223a,#e8f1fb);--mute:light-dark(#4a5d75,#a9bdd6);
+--panel:light-dark(#eaf5fd,#13264a);--line:light-dark(#cfe3f2,#284673);
+--sky1:light-dark(#3fa9ec,#081634);--sky2:light-dark(#c4e8ff,#2a4a80);--sun:light-dark(#ffd23f,#f1eed6);
+--cloud:light-dark(#ffffff,#3b5c92);--far:light-dark(#9fc8e8,#2f4f84);--mid:light-dark(#72b7a3,#24506b);
+--near:light-dark(#3f9b6b,#1c4b47);--tree:light-dark(#2b7a50,#143a36);--trunk:light-dark(#7a5a3c,#3b2e25);
+--ring:light-dark(#1f8fd6,#5ab8ee);--acc:#ff8a1f;--accink:#1b1206;--ok:light-dark(#2f8f5f,#5fd39a);
+--disc:light-dark(#ffffff,#0f2042);--band:light-dark(#176aa8,#081634)}
+[hidden]{display:none!important}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}h3{font-size:20px;margin-bottom:6px}
+p{margin:0 0 10px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:999px;border:2px solid var(--ink);background:transparent;padding:8px 18px;font-weight:800;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--accink);font-size:20px;padding:10px 30px}
+button:disabled{opacity:.45;cursor:default}
+button.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select,input[type=date]{min-height:44px;font-size:16px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:6px 10px;width:100%}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:44px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:#fff;padding:16px max(5vw,16px)}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
+header p{margin:0;opacity:.92}
+.hero{position:relative;min-height:min(70vh,600px);display:grid;place-items:center;padding:28px 16px 32px;overflow:hidden;background:var(--sky1)}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.dialbox{position:relative;display:grid;justify-items:center;gap:16px}
+.disc{position:relative;width:min(78vw,300px);aspect-ratio:1;border-radius:50%;background:var(--disc);box-shadow:0 18px 0 -6px rgba(0,0,0,.14);display:grid;place-items:center}
+.disc svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.disc circle{fill:none;stroke-width:14}
+#trk{stroke:var(--line)}#arc{stroke:var(--ring);stroke-linecap:round;transition:stroke-dashoffset .5s linear}
+.face{position:relative;text-align:center;padding:0 44px}
+#ph{display:inline-block;font-weight:800;font-size:14px;padding:2px 12px;border-radius:999px;background:var(--panel)}
+#time{font:600 clamp(52px,14vw,72px)/1 Fredoka,Nunito,sans-serif;font-variant-numeric:tabular-nums;margin:6px 0 4px}
+#cap{font-weight:700;line-height:1.25}#nxt{color:var(--mute);font-size:14px;line-height:1.25;margin-top:4px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.ctl button:not(.main){background:var(--disc);border-color:var(--disc)}
+.plan{background:var(--panel)}
+#steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+#steps li{padding:8px 14px;border-radius:999px;background:var(--bg);border:2px solid var(--line);font-weight:700}
+#steps li.l{border-style:dashed}
+#steps li.L{border-color:var(--near);color:var(--ok)}
+#steps li.done{opacity:.55;text-decoration:line-through}
+#steps li.now{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+#planNote{color:var(--mute);margin:12px 0 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(24px,4vw,56px)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.fig b{display:block;font:600 clamp(26px,4vw,36px)/1.1 Fredoka,Nunito,sans-serif}
+.fig span{color:var(--mute);font-size:14px}
+.bar{height:16px;border-radius:999px;background:var(--panel);overflow:hidden;margin:8px 0 10px}
+.bar i{display:block;height:100%;background:var(--near);border-radius:999px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row button{padding:6px 14px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}
+.box{background:var(--panel);border-radius:20px;padding:18px}
+.box+.box{margin-top:16px}
+label.f{display:grid;gap:4px;font-weight:700;font-size:15px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px}
+.hint{color:var(--mute);font-size:14px;font-weight:600}
+#nStatus{margin:6px 0 10px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;height:220px}
+.wd{display:grid;grid-template-rows:1fr auto;height:100%;text-align:center;gap:6px}
+.wb{display:flex;gap:4px;align-items:flex-end;justify-content:center}
+.wb i{width:min(22px,40%);border-radius:8px 8px 0 0;background:var(--ring);min-height:3px}
+.wb i+i{background:var(--near)}
+.wd span{font-size:13px;color:var(--mute);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:clip}
+#weekSum{margin:14px 0 0;font-weight:700}
+.wd.today span{color:var(--ink)}
+.key{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-weight:700;font-size:14px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--ring);vertical-align:-2px;margin-right:6px}
+.key i.o{background:var(--near)}
+.tips{background:var(--band);color:#fff}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:22px 32px}
+.tgrid p{opacity:.95}
+footer{font-size:14px;color:var(--mute)}
+#ov{position:fixed;inset:0;z-index:50;display:grid;place-items:end center;padding:16px;background:var(--sky1)}
+#ov[hidden]{display:none}
+#ov>svg{position:absolute;inset:0;width:100%;height:100%}
+.card{position:relative;width:min(560px,100%);background:var(--disc);border-radius:28px;padding:22px 22px 20px;text-align:center;box-shadow:0 20px 0 -8px rgba(0,0,0,.18);margin-bottom:max(2vh,8px)}
+#ovTitle{font-size:clamp(32px,7vw,46px)}
+#ovTime{font:600 clamp(56px,16vw,88px)/1 Fredoka,Nunito,sans-serif;font-variant-numeric:tabular-nums;margin:8px 0;color:var(--acc)}
+#ovTip{font-weight:700}
+#ovIdeas{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;list-style:none;padding:0;margin:8px 0 6px}
+#ovIdeas li{background:var(--panel);border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
+#ovOutRow{justify-content:center}
+.card .ctl{margin-top:12px}
+.pulse{fill:none;stroke:#fff;stroke-width:4;animation:pl 1.6s ease-out infinite;transform-origin:640px 244px}
+@keyframes pl{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:800;z-index:60;max-width:calc(100% - 32px);text-align:center}
+#toast[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}#arc{transition:none}}
+@media(max-width:600px){.fig b{font-size:24px}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient>
+<symbol id="land" viewBox="0 0 1200 500">
+<rect width="1200" height="500" fill="url(#gsky)"/>
+<circle cx="760" cy="110" r="74" fill="#fff" opacity=".2"/>
+<circle cx="760" cy="110" r="46" fill="var(--sun)"/>
+<g fill="var(--cloud)" opacity=".85"><ellipse cx="250" cy="120" rx="70" ry="22"/><ellipse cx="290" cy="104" rx="44" ry="24"/><ellipse cx="980" cy="160" rx="80" ry="20"/><ellipse cx="1010" cy="146" rx="40" ry="20"/><ellipse cx="520" cy="70" rx="46" ry="14"/></g>
+<g fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" opacity=".45"><path d="M430 150q8-8 16 0q8-8 16 0"/><path d="M470 130q6-6 12 0q6-6 12 0"/><path d="M880 92q6-6 12 0q6-6 12 0"/></g>
+<path fill="var(--far)" d="M0 320Q90 240 180 290Q260 330 340 230Q400 160 470 250Q540 320 640 262Q740 200 820 240Q900 280 980 220Q1080 150 1200 260V500H0Z"/>
+<path fill="var(--cloud)" opacity=".5" d="M340 230Q400 160 470 250Q430 215 405 205Q380 200 340 230ZM980 220Q1080 150 1200 260Q1120 200 1080 196Q1030 192 980 220Z"/>
+<g><rect x="637" y="244" width="6" height="18" rx="2" fill="var(--trunk)"/><circle cx="640" cy="238" r="11" fill="var(--tree)"/></g>
+<path fill="var(--mid)" d="M0 380Q150 320 300 360Q450 400 600 350Q760 300 900 350Q1050 400 1200 340V500H0Z"/>
+<g fill="var(--tree)" opacity=".75"><circle cx="230" cy="350" r="9"/><circle cx="246" cy="354" r="7"/><circle cx="930" cy="346" r="9"/><circle cx="1110" cy="350" r="8"/></g>
+<path fill="var(--near)" d="M0 440Q200 390 420 420Q640 450 860 410Q1040 380 1200 420V500H0Z"/>
+<g><rect x="84" y="380" width="12" height="44" rx="4" fill="var(--trunk)"/><circle cx="90" cy="372" r="34" fill="var(--tree)"/><circle cx="102" cy="360" r="16" fill="var(--near)" opacity=".5"/>
+<rect x="1114" y="370" width="12" height="46" rx="4" fill="var(--trunk)"/><circle cx="1120" cy="362" r="30" fill="var(--tree)"/><circle cx="1131" cy="352" r="14" fill="var(--near)" opacity=".5"/></g>
+<ellipse cx="600" cy="490" rx="700" ry="22" fill="var(--tree)" opacity=".35"/>
+</symbol>
+</defs>
+</svg>
+
+<header>
+  <div class="wrap">
+    <h1>Eye break timer</h1>
+    <p>Rings every 20 minutes so your eyes can look far away, and tells you when it's time for a long break.</p>
+  </div>
+</header>
+
+<section class="hero" aria-label="Timer">
+  <svg viewBox="0 0 1200 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#land"/></svg>
+  <div class="dialbox">
+    <div class="disc">
+      <svg viewBox="0 0 220 220" aria-hidden="true"><circle id="trk" cx="110" cy="110" r="96"/><circle id="arc" cx="110" cy="110" r="96" stroke-dasharray="603.19" stroke-dashoffset="0"/></svg>
+      <div class="face" aria-live="polite">
+        <span id="ph">Ready</span>
+        <div id="time">20:00</div>
+        <div id="cap">Press start when you begin</div>
+        <div id="nxt">screens, reading or homework</div>
+      </div>
+    </div>
+    <div class="ctl">
+      <button id="go" class="main">Start</button>
+      <button id="now">Break now</button>
+      <button id="rst">Reset</button>
+    </div>
+  </div>
+</section>
+
+<section class="plan band" aria-labelledby="planH">
+  <div class="wrap">
+    <h2 id="planH">Your break plan</h2>
+    <ol id="steps"></ol>
+    <p id="planNote"></p>
+  </div>
+</section>
+
+<section class="band" aria-label="Today and settings">
+  <div class="wrap cols">
+    <div>
+      <h2>Today</h2>
+      <div class="figs">
+        <div class="fig"><b id="fWork">0 min</b><span>close-up time</span></div>
+        <div class="fig"><b id="fDone">0</b><span>breaks taken</span></div>
+        <div class="fig"><b id="fSkip">0</b><span>breaks skipped</span></div>
+      </div>
+      <div class="box">
+        <h3>Time outside</h3>
+        <p class="hint">Daylight is great for growing eyes. Try for about 2 hours a day, even on cloudy days.</p>
+        <div><b id="fOut">0</b> of <span id="fGoal">120</span> minutes</div>
+        <div class="bar"><i id="outBar" style="width:0%"></i></div>
+        <div class="row">
+          <button data-out="15">+15 min</button><button data-out="30">+30 min</button><button data-out="60">+1 hour</button><button data-out="-15">−15</button>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Eye checklist</h3>
+        <label class="chk"><input type="checkbox" id="cGlasses"> I wore my glasses</label>
+        <label class="chk"><input type="checkbox" id="cDrops"> Eye drops (only if my eye doctor gave me some)</label>
+        <label class="f" for="cCheck">Next eye check-up</label>
+        <input type="date" id="cCheck">
+        <p class="hint" id="cCheckNote" style="margin-top:6px"></p>
+      </div>
+    </div>
+    <div>
+      <h2>Settings</h2>
+      <div class="box">
+        <div class="fgrid">
+          <label class="f">Ring every<select id="sWork"><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="25">25 minutes</option><option value="30">30 minutes</option></select></label>
+          <label class="f">Look far for<select id="sLook"><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="40">40 seconds</option><option value="60">1 minute</option></select></label>
+          <label class="f">Long break after<select id="sEvery"><option value="2">2 rings</option><option value="3">3 rings</option><option value="4">4 rings</option></select></label>
+          <label class="f">Long break lasts<select id="sLong"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option></select></label>
+          <label class="f">Daily close-up limit<select id="sLimit"><option value="0">No limit</option><option value="60">1 hour</option><option value="90">1 hour 30</option><option value="120">2 hours</option><option value="180">3 hours</option></select></label>
+          <label class="f">Outside goal<select id="sGoal"><option value="60">1 hour</option><option value="90">1 hour 30</option><option value="120">2 hours</option></select></label>
+        </div>
+        <p class="hint" id="sNote" style="margin:12px 0 0"></p>
+      </div>
+      <div class="box">
+        <h3>Sound</h3>
+        <div class="fgrid">
+          <label class="f">Ring sound<select id="sSound"><option value="bell">Bell</option><option value="chime">Chime</option><option value="birds">Birds</option><option value="beep">Beep</option></select></label>
+          <label class="f">Volume<input type="range" id="sVol" min="10" max="100" step="5"></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button id="test">Test the ring</button></div>
+        <label class="chk"><input type="checkbox" id="sAuto"> Start the next round by itself after a short look-far break</label>
+      </div>
+      <div class="box">
+        <h3>Notifications</h3>
+        <label class="chk"><input type="checkbox" id="sNotify"> Show a notification when it rings</label>
+        <p id="nStatus" class="hint"></p>
+        <div class="row"><button id="nBtn" class="solid" hidden>Turn on notifications</button><button id="nInstall" hidden>Install as desktop app</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band plan" aria-labelledby="weekH">
+  <div class="wrap">
+    <h2 id="weekH">Last 7 days</h2>
+    <div class="week" id="week"></div>
+    <div class="key"><span><i></i>Close-up time</span><span><i class="o"></i>Time outside</span></div>
+    <p id="weekSum"></p>
+  </div>
+</section>
+
+<section class="band tips" aria-labelledby="tipsH">
+  <div class="wrap">
+    <h2 id="tipsH">Why these breaks help</h2>
+    <div class="tgrid">
+      <div><h3>The 20-20-20 rule</h3><p>Every 20 minutes, look at something 20 feet (about 6 metres) away for 20 seconds. Your focusing muscles get to relax. Eye doctors recommend it.</p></div>
+      <div><h3>Long breaks matter too</h3><p>After about an hour of close-up work, stand up and rest your eyes for 10 minutes or more. Move around, get a drink, look out the window.</p></div>
+      <div><h3>Go outside every day</h3><p>Kids who spend about 2 hours a day outside in daylight are less likely to become more short-sighted (myopic). Playing outside counts.</p></div>
+      <div><h3>Keep it far enough</h3><p>Hold books and tablets at least 30 cm away. That's about the distance from your elbow to your knuckles. Don't read in the dark or in a moving car.</p></div>
+      <div><h3>Blink</h3><p>When we stare at screens we blink less, and eyes get dry and tired. During breaks, blink slowly 10 times.</p></div>
+      <div><h3>Listen to your eye doctor</h3><p>Wear your glasses the way you were told, and get your eyes checked as often as your doctor says, usually once a year.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <p>This timer reminds you to rest your eyes. It doesn't treat myopia: always follow your eye doctor's plan. Tips are based on advice from eye doctors (the 20-20-20 rule) and research on time outdoors in children.</p>
+    <p id="saveNote"></p>
+  </div>
+</footer>
+
+<div id="ov" role="dialog" aria-modal="true" aria-labelledby="ovTitle" hidden>
+  <svg viewBox="0 0 1200 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#land"/><circle class="pulse" id="ovPulse" cx="640" cy="244" r="24"/></svg>
+  <div class="card">
+    <h2 id="ovTitle">Look far away!</h2>
+    <p id="ovText"></p>
+    <div id="ovTime">20</div>
+    <p id="ovTip"></p>
+    <ul id="ovIdeas"></ul>
+    <label class="chk row" id="ovOutRow"><input type="checkbox" id="ovOut"> I'm taking this break outside</label>
+    <div class="ctl"><button id="ovMain" class="main">Skip</button><button id="ovAlt" hidden>Not now</button></div>
+  </div>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const BASE = 'Eye break timer';
+const KEY = 'eyebreak.v1';
+const DEF = {work:20, look:20, every:3, long:10, limit:0, goal:120, sound:'bell', vol:70, auto:true, notify:true, checkup:''};
+const S = {set:{...DEF}, run:{phase:'idle', endsAt:0, left:0, startAt:0, rounds:0, paused:false, outside:false}, days:{}};
+try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) { Object.assign(S.set, j.set || {}); Object.assign(S.run, j.run || {}); S.days = j.days || {}; } } catch (e) {}
+
+const now = () => Date.now();
+const pad = n => String(n).padStart(2, '0');
+const dk = (d = new Date()) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const day = (k = dk()) => S.days[k] || (S.days[k] = {work:0, done:0, long:0, skip:0, out:0, glasses:false, drops:false, limit:false});
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return pad(Math.floor(s / 60)) + ':' + pad(s % 60); };
+const fmtMin = sec => { const m = Math.floor(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad(m % 60); };
+const fmtH = min => min < 60 ? min + ' minutes' : (min % 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : (min / 60) + (min === 60 ? ' hour' : ' hours'));
+const RUN = ['work', 'look', 'long'];
+
+/* ---------- saving ---------- */
+let db = null, base = '', lastW = {}, rt = 0, busy = false;
+function recentDays() {
+  const keep = {}, cut = new Date(); cut.setDate(cut.getDate() - 30); const ck = dk(cut);
+  for (const k in S.days) if (k >= ck) keep[k] = S.days[k];
+  return keep;
+}
+function save() {
+  S.days = recentDays();
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (db) { clearTimeout(rt); rt = setTimeout(push, 1500); }
+}
+async function push() {
+  if (busy) { clearTimeout(rt); rt = setTimeout(push, 1500); return; }
+  busy = true;
+  try {
+    for (const [k, v] of [['settings', {set:S.set}], ['days', {days:recentDays()}]]) {
+      const j = JSON.stringify(v);
+      if (lastW[k] !== j) { await db.doc(base + '/' + k).set(v); lastW[k] = j; }
+    }
+  } catch (e) {}
+  busy = false;
+}
+function mergeDays(o) {
+  for (const k in o) {
+    const a = day(k), b = o[k] || {};
+    for (const f of ['work', 'done', 'long', 'skip', 'out']) a[f] = Math.max(a[f] || 0, +b[f] || 0);
+    for (const f of ['glasses', 'drops', 'limit']) a[f] = !!(a[f] || b[f]);
+  }
+}
+
+/* ---------- sound ---------- */
+let ac = null, master = null;
+function au() {
+  try {
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
+  } catch (e) { ac = null; }
+  return ac;
+}
+function note(f, t, d, type = 'sine', g = .3) {
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  v.gain.setValueAtTime(.0001, t); v.gain.exponentialRampToValueAtTime(g, t + .012); v.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(v); v.connect(master); o.start(t); o.stop(t + d + .05);
+  return o;
+}
+const SOUNDS = {
+  bell: t => [1, 2.76, 5.4].forEach((m, i) => note(880 * m, t, 1.8 / (i + 1), 'sine', .3 / (i + 1))),
+  chime: t => [1046.5, 1318.5, 1568].forEach((f, i) => note(f, t + i * .16, 1.4, 'triangle', .22)),
+  birds: t => { for (let i = 0; i < 3; i++) { const o = note(2600, t + i * .14, .1, 'sine', .18); o.frequency.exponentialRampToValueAtTime(4200, t + i * .14 + .08); } },
+  beep: t => note(1000, t, .16, 'square', .08)
+};
+const GAP = {bell:.55, chime:.7, birds:.6, beep:.3};
+function ring(kind) {
+  if (!au()) return;
+  master.gain.value = S.set.vol / 100;
+  const t = ac.currentTime + .05;
+  if (kind === 'end') { note(784, t, .5, 'sine', .25); note(1046.5, t + .18, .9, 'sine', .25); return; }
+  const s = SOUNDS[S.set.sound] || SOUNDS.bell, n = {look:2, long:4, limit:5}[kind] || 2;
+  const gap = (GAP[S.set.sound] || .6) * (kind === 'long' || kind === 'limit' ? 1.7 : 1);
+  for (let i = 0; i < n; i++) s(t + i * gap);
+}
+
+/* ---------- notifications ---------- */
+let desk = null, flashI = 0;
+const MSG = {
+  look: () => `Eye break! Look at something far away for ${S.set.look} seconds.` + (S.run.rounds === S.set.every - 1 ? ` Your long ${S.set.long}-minute break comes after the next ${S.set.work} minutes.` : ''),
+  long: () => `Long break! Rest your eyes for ${S.set.long} minutes. No screens or books: stand up, move, or go outside.`,
+  ready: () => `Your ${S.set.long}-minute break is over. Press start when you're back.`,
+  limit: () => `You did ${fmtH(S.set.limit)} of close-up work today. Time for a long rest from screens and books.`
+};
+function notify(kind) {
+  flash(true);
+  try { navigator.vibrate?.([300, 150, 300]); } catch (e) {}
+  if (!S.set.notify) return;
+  const body = MSG[kind]();
+  if (desk?.notification) { desk.notification.show({body}).catch(() => {}); return; }
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(BASE, {body, tag:'eyebreak', requireInteraction:kind !== 'look'}); } catch (e) {}
+}
+function flash(on) {
+  clearInterval(flashI); document.title = BASE;
+  if (on) { let b = false; flashI = setInterval(() => { document.title = document.hidden && (b = !b) ? 'EYE BREAK!' : BASE; }, 1000); }
+}
+async function nStatus() {
+  const st = $('nStatus'), btn = $('nBtn');
+  btn.hidden = true;
+  if (desk?.notification) {
+    const p = await desk.permissions.state('notifications').catch(() => 'unavailable');
+    if (p === 'granted') st.textContent = 'Desktop notifications are on.';
+    else if (p === 'denied') { st.textContent = 'Notifications are turned off for this app.'; btn.textContent = 'Change permissions'; btn.hidden = false; }
+    else { st.textContent = 'Turn them on so the ring shows up even when this window is hidden.'; btn.textContent = 'Turn on notifications'; btn.hidden = false; }
+    return;
+  }
+  let p = 'none';
+  try { if ('Notification' in window) p = Notification.permission; } catch (e) {}
+  if (p === 'granted') st.textContent = 'Browser notifications are on. Keep this tab open (it can be in the background).';
+  else if (p === 'default') { st.textContent = 'Turn them on so you see the reminder even in another tab. The ring always plays.'; btn.textContent = 'Turn on notifications'; btn.hidden = false; }
+  else st.textContent = "Pop-up notifications can't show in this window. The ring still plays and the tab title flashes. For pop-ups, install it as a desktop app or open the file in Chrome.";
+}
+$('nBtn').onclick = async () => {
+  au();
+  if (desk?.notification) {
+    const p = await desk.permissions.state('notifications').catch(() => '');
+    if (p === 'denied') await desk.permissions.manage().catch(() => {});
+    else await desk.permissions.request(['notifications', 'menu-bar']).catch(() => {});
+    tray(true);
+  } else {
+    try { await Notification.requestPermission(); } catch (e) {}
+    let p = ''; try { p = Notification.permission; } catch (e) {}
+    if (p !== 'granted') { $('nStatus').textContent = "This window didn't allow notifications. The ring still plays and the tab title flashes."; $('nBtn').hidden = true; return; }
+  }
+  nStatus();
+};
+$('nInstall').onclick = async () => {
+  const st = await desk?.install?.state().catch(() => '');
+  const r = st === 'installed' && desk.install.open ? await desk.install.open().catch(() => '') : await desk?.install?.request().catch(() => '');
+  if (r === 'installed' || r === 'opened') $('nInstall').hidden = true;
+};
+
+/* ---------- desktop app extras ---------- */
+let trayLast = '';
+function tray(force) {
+  if (!desk?.tray) return;
+  const r = S.run;
+  const t = r.phase === 'work' ? (r.paused ? 'Paused' : 'Eyes ' + Math.max(1, Math.ceil((r.endsAt - now()) / 60000)) + 'm') : r.phase === 'look' || r.phase === 'long' ? 'Break!' : 'Eyes';
+  if (t === trayLast && !force) return;
+  trayLast = t;
+  desk.permissions.state('menu-bar').then(p => { if (p === 'granted') desk.tray.set({title:t, icon:icon(36, true), toolTip:'Eye break timer', click:() => desk.window.show().catch(() => {})}).catch(() => {}); }).catch(() => {});
+}
+function icon(n = 256, mono = false) {
+  const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), u = n / 256;
+  if (!mono) {
+    x.fillStyle = '#3fa9ec'; x.beginPath(); x.roundRect(0, 0, n, n, 56 * u); x.fill();
+    x.fillStyle = '#3f9b6b'; x.beginPath(); x.moveTo(0, 200 * u); x.quadraticCurveTo(128 * u, 160 * u, 256 * u, 200 * u); x.lineTo(n, n); x.lineTo(0, n); x.fill();
+  }
+  x.fillStyle = mono ? '#000' : '#fff'; x.beginPath(); x.moveTo(36 * u, 118 * u); x.quadraticCurveTo(128 * u, 20 * u, 220 * u, 118 * u); x.quadraticCurveTo(128 * u, 216 * u, 36 * u, 118 * u); x.fill();
+  if (mono) x.globalCompositeOperation = 'destination-out';
+  x.fillStyle = '#10223a'; x.beginPath(); x.arc(128 * u, 118 * u, 38 * u, 0, 7); x.fill();
+  if (!mono) { x.fillStyle = '#fff'; x.beginPath(); x.arc(140 * u, 106 * u, 11 * u, 0, 7); x.fill(); }
+  return c.toDataURL('image/png');
+}
+
+/* ---------- timer ---------- */
+let fireT = 0;
+const R = S.run;
+function schedule() {
+  clearTimeout(fireT);
+  if (RUN.includes(R.phase) && !R.paused) fireT = setTimeout(check, Math.max(0, R.endsAt - now()) + 60);
+}
+function liveWork() { return day().work + (R.phase === 'work' && !R.paused ? Math.max(0, now() - R.startAt) / 1000 : 0); }
+function addWork(sec) { day().work += Math.max(0, Math.min(sec, S.set.work * 60 + 5)); }
+function check() {
+  if (RUN.includes(R.phase) && !R.paused && now() >= R.endsAt) phaseEnd();
+  limitCheck(); render();
+}
+function startWork() {
+  au(); flash(false); hideOv();
+  Object.assign(R, {phase:'work', paused:false, startAt:now(), endsAt:now() + S.set.work * 60000});
+  schedule(); save(); render();
+}
+function toBreak() {
+  R.rounds++;
+  if (R.rounds >= S.set.every) { R.rounds = 0; begin('long'); } else begin('look');
+}
+function phaseEnd() {
+  if (R.phase === 'work') { addWork((Math.min(now(), R.endsAt) - R.startAt) / 1000); toBreak(); }
+  else breakEnd(true);
+}
+function begin(kind) {
+  Object.assign(R, {phase:kind, paused:false, outside:false, startAt:now(), endsAt:now() + (kind === 'look' ? S.set.look * 1000 : S.set.long * 60000)});
+  ring(kind); notify(kind); showOv(kind); schedule(); save(); render();
+}
+function breakEnd(taken) {
+  const k = R.phase, d = day();
+  if (taken) { k === 'long' ? d.long++ : d.done++; } else d.skip++;
+  if (k === 'long' && R.outside) d.out += Math.round((Math.min(now(), R.endsAt) - R.startAt) / 60000);
+  clearTimeout(fireT); flash(false);
+  if (k === 'look' && S.set.auto) {
+    if (taken) ring('end');
+    startWork(); toast(taken ? `Great job! Next eye break in ${S.set.work} minutes.` : 'Break skipped. Try to take the next one!');
+    return;
+  }
+  R.phase = 'ready';
+  if (taken) { ring('end'); if (k === 'long') notify('ready'); else flash(false); }
+  showOv(k === 'long' ? 'ready' : 'end'); save(); render();
+}
+function pause() {
+  if (R.phase !== 'work' || R.paused) return;
+  addWork((now() - R.startAt) / 1000);
+  R.left = R.endsAt - now(); R.paused = true; clearTimeout(fireT); save();
+}
+function resume() {
+  au(); Object.assign(R, {paused:false, startAt:now(), endsAt:now() + R.left}); schedule(); save();
+}
+function limitCheck() {
+  const L = +S.set.limit; if (!L) return;
+  const d = day();
+  if (!d.limit && liveWork() >= L * 60) { pause(); d.limit = true; ring('limit'); notify('limit'); showOv('limit'); save(); }
+}
+
+$('go').onclick = () => {
+  if (R.phase === 'work') { R.paused ? resume() : pause(); render(); }
+  else if (R.phase === 'idle' || R.phase === 'ready') startWork();
+};
+$('now').onclick = () => {
+  au();
+  if (R.phase === 'work') { if (!R.paused) addWork((now() - R.startAt) / 1000); R.paused = false; toBreak(); }
+  else if (R.phase === 'idle' || R.phase === 'ready') begin('look');
+};
+$('rst').onclick = () => {
+  if (R.phase === 'work' && !R.paused) addWork((now() - R.startAt) / 1000);
+  Object.assign(R, {phase:'idle', paused:false, rounds:0, endsAt:0, left:0});
+  clearTimeout(fireT); flash(false); save(); render(); toast('Timer reset.');
+};
+$('test').onclick = () => { au(); ring('look'); };
+
+/* ---------- break screen ---------- */
+const LOOK_TIPS = ['Find the farthest tree, roof or cloud you can see.', 'Look out the window and count 3 things far away.', 'Find something blue that is far away.', 'Look at the horizon and blink slowly.', 'Pick a far-away spot and trace its outline with your eyes.', 'Look across the room at the farthest corner.'];
+const LONG_IDEAS = ['Go outside', 'Stretch or jump', 'Get a drink of water', 'Play with a ball', 'Look out the window', 'Help with a chore', 'Dance to a song'];
+let ovKind = '';
+function showOv(kind) {
+  ovKind = kind;
+  const t = {
+    look:  ['Look far away!', `Look at something at least 6 metres (20 feet) away for ${S.set.look} seconds.`, 'Skip', ''],
+    long:  [`Long break: ${S.set.long} minutes`, 'Stand up and rest your eyes. No screens and no books for now.', 'End break early', ''],
+    ready: ['Break over!', `Great rest. Press start when you're back for the next ${S.set.work} minutes.`, `Start next ${S.set.work} minutes`, 'Not now'],
+    end:   ['Nice job!', 'Your eyes had a little rest.', `Start next ${S.set.work} minutes`, 'Not now'],
+    limit: ['Close-up time is done for today', `You did ${fmtH(S.set.limit)} of screens, books and homework today. Give your eyes a long rest: play outside, do sports, or build something big.`, 'OK', '']
+  }[kind];
+  $('ovTitle').textContent = t[0]; $('ovText').textContent = t[1];
+  $('ovMain').textContent = t[2]; $('ovAlt').textContent = t[3]; $('ovAlt').hidden = !t[3];
+  $('ovTime').hidden = !(kind === 'look' || kind === 'long');
+  $('ovTip').textContent = kind === 'look' ? LOOK_TIPS[Math.floor(Math.random() * LOOK_TIPS.length)] : '';
+  $('ovTip').hidden = kind !== 'look';
+  $('ovIdeas').innerHTML = kind === 'long' ? LONG_IDEAS.map(s => `<li>${s}</li>`).join('') : '';
+  $('ovIdeas').hidden = kind !== 'long';
+  $('ovOutRow').hidden = kind !== 'long'; $('ovOut').checked = !!R.outside;
+  $('ovPulse').style.display = kind === 'look' ? '' : 'none';
+  $('ov').hidden = false; renderOv();
+  setTimeout(() => $('ovMain').focus(), 50);
+}
+function hideOv() { $('ov').hidden = true; ovKind = ''; }
+function renderOv() {
+  if ($('ov').hidden) return;
+  if (ovKind === 'look') $('ovTime').textContent = Math.max(0, Math.ceil((R.endsAt - now()) / 1000));
+  if (ovKind === 'long') $('ovTime').textContent = mmss(R.endsAt - now());
+}
+$('ovMain').onclick = () => {
+  if (ovKind === 'look') breakEnd(false);
+  else if (ovKind === 'long') breakEnd(now() - R.startAt >= S.set.long * 30000);
+  else if (ovKind === 'ready' || ovKind === 'end') startWork();
+  else { hideOv(); flash(false); render(); }
+};
+$('ovAlt').onclick = () => { hideOv(); flash(false); render(); };
+$('ovOut').onchange = e => { R.outside = e.target.checked; save(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('ov').hidden && (ovKind === 'ready' || ovKind === 'end' || ovKind === 'limit')) { hideOv(); flash(false); } });
+
+let toastT = 0;
+function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
+
+/* ---------- today, settings ---------- */
+document.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const d = day(); d.out = Math.max(0, d.out + +b.dataset.out); save(); render(); });
+$('cGlasses').onchange = e => { day().glasses = e.target.checked; save(); };
+$('cDrops').onchange = e => { day().drops = e.target.checked; save(); };
+$('cCheck').onchange = e => { S.set.checkup = e.target.value; save(); render(); };
+const FORM = {sWork:'work', sLook:'look', sEvery:'every', sLong:'long', sLimit:'limit', sGoal:'goal', sSound:'sound', sVol:'vol', sAuto:'auto', sNotify:'notify'};
+function fillForm() {
+  for (const id in FORM) { const el = $(id), v = S.set[FORM[id]]; if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v); }
+  $('cCheck').value = S.set.checkup || '';
+}
+for (const id in FORM) $(id).addEventListener(id === 'sVol' ? 'input' : 'change', e => {
+  const el = e.target, k = FORM[id];
+  S.set[k] = el.type === 'checkbox' ? el.checked : (k === 'sound' ? el.value : +el.value);
+  if (k === 'every' && R.rounds >= S.set.every) R.rounds = S.set.every - 1;
+  if (k === 'limit') day().limit = false;
+  save(); render();
+});
+$('sVol').addEventListener('change', () => { au(); ring('look'); });
+
+/* ---------- drawing ---------- */
+const C = 603.19;
+let lastPlan = '', lastWeek = '';
+function render() {
+  const r = R, run = RUN.includes(r.phase);
+  let left, total, ph, cap, nxt;
+  const longNext = r.rounds === S.set.every - 1;
+  const after = longNext ? `Then a ${S.set.long}-minute long break` : `Then look far for ${S.set.look} seconds`;
+  if (r.phase === 'work') {
+    total = S.set.work * 60000; left = r.paused ? r.left : r.endsAt - now();
+    ph = r.paused ? 'Paused' : `Round ${r.rounds + 1} of ${S.set.every}`; cap = 'until your eye break'; nxt = after;
+  } else if (r.phase === 'look' || r.phase === 'long') {
+    total = r.phase === 'look' ? S.set.look * 1000 : S.set.long * 60000; left = r.endsAt - now();
+    ph = 'Break time'; cap = r.phase === 'look' ? 'Look far away!' : 'Long break'; nxt = 'Rest your eyes';
+  } else {
+    total = left = S.set.work * 60000;
+    ph = 'Ready'; cap = r.phase === 'ready' ? 'Ready for the next round' : 'Press start when you begin'; nxt = r.phase === 'ready' ? after.replace('Then', 'After it:') : 'screens, reading or homework';
+  }
+  $('time').textContent = mmss(left);
+  $('ph').textContent = ph; $('cap').textContent = cap; $('nxt').textContent = nxt;
+  $('arc').style.strokeDashoffset = (C * (1 - Math.max(0, Math.min(1, left / total)))).toFixed(1);
+  $('arc').style.stroke = r.phase === 'look' ? 'var(--acc)' : r.phase === 'long' ? 'var(--near)' : '';
+  $('go').textContent = r.phase === 'work' ? (r.paused ? 'Keep going' : 'Pause') : r.phase === 'ready' ? `Start next ${S.set.work} min` : 'Start';
+  $('go').disabled = run && r.phase !== 'work';
+  $('now').disabled = run && r.phase !== 'work';
+
+  // plan steps
+  const steps = [];
+  for (let i = 0; i < S.set.every; i++) {
+    steps.push(['w', `${S.set.work} min close-up`]);
+    steps.push(i < S.set.every - 1 ? ['l', `Look far ${S.set.look} s`] : ['L', `Long break ${S.set.long} min`]);
+  }
+  const cur = r.phase === 'work' ? r.rounds * 2 : r.phase === 'look' ? r.rounds * 2 - 1 : r.phase === 'long' ? S.set.every * 2 - 1 : -1;
+  const doneTo = r.phase === 'ready' ? r.rounds * 2 : cur;
+  const plan = steps.map(([k, s], i) => `<li class="${k}${i === cur ? ' now' : i < doneTo ? ' done' : ''}">${s}</li>`).join('');
+  if (plan !== lastPlan) { $('steps').innerHTML = plan; lastPlan = plan; }
+  $('planNote').textContent = `A ring every ${S.set.work} minutes. After ${S.set.every} rings (${fmtH(S.set.every * S.set.work)} of close-up time) you get a ${S.set.long}-minute long break.`;
+  $('sNote').textContent = `So: look far every ${S.set.work} minutes, and a ${S.set.long}-minute long break every ${fmtH(S.set.every * S.set.work)}.`;
+
+  // today
+  const d = day();
+  $('fWork').textContent = fmtMin(liveWork());
+  $('fDone').textContent = d.done + d.long;
+  $('fSkip').textContent = d.skip;
+  $('fOut').textContent = d.out; $('fGoal').textContent = S.set.goal;
+  $('outBar').style.width = Math.min(100, d.out / S.set.goal * 100) + '%';
+  $('cGlasses').checked = !!d.glasses; $('cDrops').checked = !!d.drops;
+  let cn = '';
+  if (S.set.checkup) {
+    const [y, m, dd] = S.set.checkup.split('-').map(Number), t = new Date(); t.setHours(0, 0, 0, 0);
+    const n = Math.round((new Date(y, m - 1, dd) - t) / 864e5);
+    cn = n > 1 ? `In ${n} days.` : n === 1 ? 'Tomorrow!' : n === 0 ? 'Today!' : 'This date has passed. Ask a grown-up to book the next one.';
+  } else cn = 'Ask a grown-up when your next eye check-up is.';
+  $('cCheckNote').textContent = cn;
+
+  // week
+  const days = [...Array(7)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - 6 + i); return x; });
+  const vals = days.map((x, i) => { const v = S.days[dk(x)] || {}; return [i === 6 ? liveWork() / 60 : (v.work || 0) / 60, v.out || 0]; });
+  const mx = Math.max(60, ...vals.flat());
+  const wk = days.map((x, i) => `<div class="wd${i === 6 ? ' today' : ''}"><div class="wb"><i style="height:${vals[i][0] / mx * 100}%" title="${Math.round(vals[i][0])} min close-up"></i><i style="height:${vals[i][1] / mx * 100}%" title="${vals[i][1]} min outside"></i></div><span>${i === 6 ? 'Today' : x.toLocaleDateString(undefined, {weekday:'short'})}</span></div>`).join('');
+  if (wk !== lastWeek) { $('week').innerHTML = wk; lastWeek = wk; }
+  const tw = vals.reduce((a, v) => a + v[0], 0), to = vals.reduce((a, v) => a + v[1], 0), tb = days.reduce((a, x) => { const v = S.days[dk(x)] || {}; return a + (v.done || 0) + (v.long || 0); }, 0);
+  $('weekSum').textContent = tw + to + tb === 0 ? 'Start the timer and your days will show up here.' : `This week: ${fmtMin(tw * 60)} of close-up time, ${fmtMin(to * 60)} outside, ${tb} breaks taken.`;
+
+  renderOv(); tray();
+}
+
+addEventListener('claude:export', e => e.detail.setRows('#week', [...Array(7)].map((_, i) => { const x = new Date(); x.setDate(x.getDate() - 6 + i); const v = S.days[dk(x)] || {}; return {Day:dk(x), 'Close-up minutes':Math.round((v.work || 0) / 60), 'Breaks taken':(v.done || 0) + (v.long || 0), 'Breaks skipped':v.skip || 0, 'Minutes outside':v.out || 0}; })));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); if ($('ov').hidden) flash(false); } });
+
+/* ---------- start ---------- */
+function start(hot) {
+  if (hot?.run) Object.assign(R, hot.run);
+  if (RUN.includes(R.phase) && !R.paused && now() - R.endsAt > 10 * 60000) Object.assign(R, {phase:'idle', rounds:0});
+  fillForm(); render();
+  if (R.phase === 'look' || R.phase === 'long') showOv(R.phase);
+  schedule(); check();
+  setInterval(check, 500);
+  window.claude?.hot?.snapshot?.(() => ({run:R}));
+  $('saveNote').textContent = 'Your settings and stats are saved on this device.';
+}
+const h = window.claude?.hot;
+h?.ready ? h.ready(start) : start(h?.data ?? {});
+nStatus();
+
+(async () => {
+  const c = window.claude; if (!c?.use) return;
+  try {
+    desk = await c.use('desktop');
+    if (desk?.notification) { desk.app?.dock?.setIcon(icon()).catch(() => {}); tray(true); }
+    else {
+      const st = await desk?.install?.state().catch(() => '');
+      if (st === 'available' || (st === 'installed' && desk.install.open)) { $('nInstall').hidden = false; $('nInstall').textContent = st === 'installed' ? 'Open the desktop app' : 'Install as desktop app'; }
+    }
+    nStatus();
+  } catch (e) {}
+})();
+(async () => {
+  const c = window.claude; if (!c?.use) return;
+  try {
+    const [d, u] = await Promise.all([c.use('db'), c.use('user')]);
+    if (!d || !u) return;
+    const id = await u.id(); if (!id) return;
+    base = 'data/users/' + id;
+    const to = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 10000));
+    const [a, b] = await Promise.race([Promise.all([d.doc(base + '/settings').get(), d.doc(base + '/days').get()]), to]);
+    if ((!a.exists && a.metadata?.fromCache) || (!b.exists && b.metadata?.fromCache)) return;
+    if (a.exists) Object.assign(S.set, a.data().set || {});
+    if (b.exists) mergeDays(b.data().days || {});
+    db = d; fillForm(); render(); save();
+    $('saveNote').textContent = 'Your settings and stats are saved to your account, so they follow you to your other devices.';
+  } catch (e) {}
+})();
+}
+</script>
+</body>
+</html>
