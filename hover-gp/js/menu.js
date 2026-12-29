@@ -289,8 +289,10 @@ HG.Menu = (function () {
     setShow({ type: 'lineup', list: HG.Chars.LIST.filter((c) => HG.Save.unlocked(c)).slice(0, 8).map((c, i) => ({ charId: c.id, parts: { body: c.defaultBody || HG.Vehicles.BODIES[i % 9].id, engine: HG.Vehicles.ENGINES[i % 3].id, fins: 'standard' }, color: c.kart })) });
     open('title', (box) => {
       el('div', 'logo', box, '<span class="l1">SIGMA</span><span class="l2">HOVER GP</span><span class="sig">Σ</span>');
-      const b = btn(box, 'PRESS START', () => mainMenu(), 'big pulse first');
-      el('div', 'hint', box, 'Keyboard: arrows + ENTER &nbsp;•&nbsp; Controller: D-pad + A &nbsp;•&nbsp; or use the mouse');
+      const b = btn(box, HG.Touch && HG.Touch.on ? 'TAP TO START' : 'PRESS START', () => mainMenu(), 'big pulse first');
+      const fsEl = document.documentElement;
+      if (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen) btn(box, '⛶ FULL SCREEN', () => { try { const p = (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed here */ } }, 'small');
+      el('div', 'hint', box, HG.Touch && HG.Touch.on ? 'Hold your phone sideways. Steer with your left thumb, DRIFT and ITEM with your right!' : 'Keyboard: arrows + ENTER &nbsp;•&nbsp; Controller: D-pad + A &nbsp;•&nbsp; or use the mouse');
     });
   }
 
@@ -306,7 +308,7 @@ HG.Menu = (function () {
       btn(g, '🏁<b>VS RACE</b><small>Pick any track and rules</small>', () => startFlow('vs'), 'card');
       btn(g, '🎈<b>BALLOON BATTLE</b><small>Pop everyone\'s balloons!</small>', () => startFlow('battle'), 'card');
       btn(g, '⏱️<b>TIME TRIAL</b><small>Beat your ghost</small>', () => startFlow('tt'), 'card');
-      btn(g, '🌍<b>ONLINE</b><small>Race friends (up to 4)</small>', () => { if (HG.Net) HG.Net.menu(); else alert('Online is coming soon!'); }, 'card');
+      btn(g, '🌍<b>ONLINE</b><small>Race friends (up to 4)</small>', () => { if (HG.Net && window.Peer) HG.Net.menu(); else noOnline(); }, 'card');
       btn(g, '❓<b>HOW TO PLAY</b><small>Controls and items</small>', () => howTo(), 'card');
       const row = el('div', 'row', box);
       btn(row, '⚙️ SETTINGS', () => settings(), 'small');
@@ -686,10 +688,23 @@ HG.Menu = (function () {
     });
   }
 
+  // online needs the full game folder (this page can't talk to other computers)
+  function noOnline() {
+    open('nonet', (box) => {
+      title(box, 'ONLINE RACING', 'Not available here');
+      el('div', 'hint', box, 'Online racing works when you open the game from the Games folder on a computer (open <b>hover-gp/index.html</b>). Here you can still race the CPUs, play Balloon Battle, or race a friend on the same computer with split screen!');
+      btn(box, 'OK', () => back(), 'big first');
+    });
+  }
+
   function howTo() {
     open('howto', (box) => {
       title(box, 'HOW TO PLAY');
       const g = el('div', 'howgrid', box);
+      if (HG.Touch && HG.Touch.on) el('div', 'howcard wide', g, '<h3>📱 PHONE CONTROLS</h3><table>' +
+        '<tr><td>Steer</td><td>slide your LEFT thumb on the ◀ ▶ pad (a little = a small turn)</td></tr><tr><td>Gas</td><td>automatic!</td></tr>' +
+        '<tr><td>Hop + DRIFT</td><td>hold the blue DRIFT button while you steer</td></tr><tr><td>Use item</td><td>tap ITEM (or the item box). Hold it to drag the item behind you</td></tr>' +
+        '<tr><td>Brake</td><td>the red BRAKE button</td></tr><tr><td>Rocket start</td><td>hold DRIFT right after the "2"</td></tr><tr><td>Pause</td><td>the II button at the top</td></tr></table>');
       el('div', 'howcard', g, '<h3>🎮 CONTROLS (1 player)</h3><table>' +
         '<tr><td>Steer</td><td>◀ ▶ or A D</td></tr><tr><td>Gas (auto!)</td><td>▲ or W</td></tr><tr><td>Brake / back</td><td>▼ or S</td></tr>' +
         '<tr><td>Hop + DRIFT</td><td>SPACE or SHIFT (hold)</td></tr><tr><td>Use item</td><td>E, Q, J or ENTER</td></tr><tr><td>Throw backwards</td><td>hold ▼ + item</td></tr>' +
@@ -714,7 +729,7 @@ HG.Menu = (function () {
   }
 
   return {
-    init, update, render3D, pauseMenu, mainMenu, titleScreen, raceEnded, tick: ttTick, startFlow,
+    init, update, render3D, pauseMenu, mainMenu, titleScreen, raceEnded, tick: ttTick, startFlow, noOnline,
     ui: { el, btn, title, option },
     get flow() { return flow; }, set flow(f) { flow = f; }, portraits, trackPic, setShow, go, open, back,
     startQuick(cfg) { flow = { mode: cfg.mode || 'vs', players: 1, cc: cfg.cc || 150, picks: [], laps: 3, items: true, difficulty: 1.4, cpus: 11 }; go(cfg); },

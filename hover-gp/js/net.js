@@ -28,7 +28,7 @@ HG.Net = (function () {
   //  MENUS
   // ------------------------------------------------------------
   function menu() {
-    if (!window.Peer) { alert('The online library (lib/peerjs.min.js) is missing.'); return; }
+    if (!window.Peer) { HG.Menu.noOnline(); return; }
     HG.Menu.startFlow('online');
   }
   // after choosing a racer and a vehicle

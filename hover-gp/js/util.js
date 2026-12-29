@@ -24,6 +24,9 @@ HG.settings = Object.assign({
   showFps: false,
   name: 'PLAYER',
 }, HG.store.get('settings', {}));
+// phones and tablets start with lighter graphics (they can change it in SETTINGS)
+HG.isPhone = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0 && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
+if (!HG.store.get('settings', null) && HG.isPhone) HG.settings.gfx = 'medium';
 if (location.search.includes('low')) HG.settings.gfx = 'low';
 HG.saveSettings = () => HG.store.set('settings', HG.settings);
 

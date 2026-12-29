@@ -17,7 +17,7 @@ HG.Env = (function () {
     amb = new THREE.AmbientLight(0xffffff, 0.15);
     scene.add(amb);
     sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.castShadow = HG.settings.gfx !== 'low';
+    sun.castShadow = HG.settings.gfx === 'high';
     const size = HG.settings.gfx === 'high' ? 2048 : 1024;
     sun.shadow.mapSize.set(size, size);
     const c = sun.shadow.camera;

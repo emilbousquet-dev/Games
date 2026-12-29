@@ -73,6 +73,14 @@ HG.Input = (function () {
       // stick down = throw backwards
       if ((pad.axes[1] || 0) > 0.6) out.back = true;
     }
+    // touch screen buttons (player 1 only)
+    const T = HG.Touch;
+    if (p === 0 && T && T.active) {
+      if (Math.abs(T.state.steer) > 0.03) steer = T.state.steer;
+      if (T.state.drift) drift = true;
+      if (T.state.item) item = true;
+      if (T.state.brake) brake = 1;
+    }
     out.gasKey = gas > 0;
     if (HG.settings.autoGas[p] && !brake) gas = 1;
     out.steer = steer; out.gas = gas; out.brake = brake; out.drift = drift; out.item = item; out.lookBack = look;

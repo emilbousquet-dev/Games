@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>SIGMA HOVER GP</title>
+<meta name="claude:search" content="A 3D hover kart racing game in the browser, like Mario Kart. Pick a racer such as a fluffy yellow cat or a cheeky baby, build a hover bike or kart, and race CPUs on 16 colorful tracks with drifting, boost pads and items like homing rockets and banana slimes. Includes Grand Prix cups, Balloon Battle, Time Trial ghosts, two-player split screen and touch controls for phones.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
@@ -184,6 +185,69 @@
   .netstatus { font-size: 2.4vh; color: #7cff6a; text-align: center; min-height: 1.4em; }
   .rrow.empty { opacity: 0.4; }
   @media (max-width: 900px) { .grid2, .grid4, .grid4.tracks { grid-template-columns: repeat(2, 1fr); } .grid5 { grid-template-columns: repeat(3, 1fr); } .charwrap { flex-direction: column; } .chargrid { grid-template-columns: repeat(5, 1fr); } }
+
+  /* ---------------- PHONES: touch controls ---------------- */
+  #game { touch-action: none; }
+  #touch { position: fixed; inset: 0; z-index: 8; display: none; pointer-events: none; -webkit-user-select: none; }
+  #touch > * { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .tpad { position: absolute; left: max(2vw, env(safe-area-inset-left)); bottom: 4vh; width: min(40vw, 360px); height: min(24vh, 130px); border-radius: 999px;
+    background: rgba(20,12,50,0.35); border: 3px solid rgba(255,255,255,0.55); display: flex; align-items: center; justify-content: space-between; padding: 0 6%; }
+  .tpad.down { background: rgba(60,30,140,0.45); }
+  .ta { font-size: min(8vh, 40px); color: rgba(255,255,255,0.75); text-shadow: 0 2px 0 #000; }
+  .tknob { position: absolute; left: 50%; top: 50%; width: min(16vh, 84px); height: min(16vh, 84px); margin: max(-8vh, -42px) 0 0 max(-8vh, -42px); border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #ffcc1a 55%, #c07a00); border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+  .tbtn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-family: var(--font); color: #fff;
+    border: 3px solid rgba(255,255,255,0.85); text-shadow: 0 2px 0 rgba(0,0,0,0.6); box-shadow: 0 5px 0 rgba(0,0,0,0.35); }
+  .tbtn.down { transform: translateY(3px) scale(0.95); box-shadow: 0 2px 0 rgba(0,0,0,0.35); filter: brightness(1.25); }
+  .tbtn.drift { right: max(3vw, env(safe-area-inset-right)); bottom: 6vh; width: min(26vh, 130px); height: min(26vh, 130px); font-size: min(5vh, 26px); background: radial-gradient(circle at 35% 30%, #7ad8ff, #2a7aff 60%, #1a3aa0); }
+  .tbtn.item { right: calc(max(3vw, env(safe-area-inset-right)) + min(27vh, 136px)); bottom: 3vh; width: min(19vh, 96px); height: min(19vh, 96px); font-size: min(4vh, 20px); background: radial-gradient(circle at 35% 30%, #ff9ae0, #ff2fd0 60%, #a01a90); }
+  .tbtn.brake { right: max(5vw, env(safe-area-inset-right)); bottom: calc(6vh + min(27vh, 136px)); width: min(13vh, 66px); height: min(13vh, 66px); font-size: min(2.6vh, 13px); background: radial-gradient(circle at 35% 30%, #ffb0a0, #e84a3a 60%, #8a1a10); }
+  .tbtn.pause { left: 50%; top: 1.2vh; width: 44px; height: 44px; margin-left: -22px; font-size: 18px; background: rgba(20,12,50,0.55); border-width: 2px; letter-spacing: 2px; }
+  .tbtn.itembox { left: 2vw; top: 2vh; width: 13vh; height: 13vh; border-radius: 22%; border: none; background: transparent; box-shadow: none; }
+  body.touch .hplace { top: 6vh; bottom: auto; font-size: 11vh; }
+  body.touch .hlap { left: 17vh; top: 2vh; bottom: auto; font-size: 4.5vh; }
+  body.touch .hcoins { left: 17vh; top: 8vh; bottom: auto; font-size: 3.6vh; }
+  body.touch .hballoons { left: 17vh; top: 2vh; bottom: auto; font-size: 4.5vh; }
+  body.touch .hmap { top: 24vh; width: 17vh; height: 17vh; }
+  body.touch .hlist, body.touch #fps { display: none; }
+  body.touch .htip { bottom: auto; top: 18vh; }
+  /* hold the phone sideways */
+  #rotate { display: none; position: fixed; inset: 0; z-index: 100; background: #120f22; color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 24px; font-size: 26px; }
+  #rotate b { font-size: 80px; animation: spin 2s ease-in-out infinite; display: inline-block; }
+  @keyframes spin { 50% { transform: rotate(90deg); } }
+  @media (orientation: portrait) { body.touch #rotate { display: flex; } }
+  /* small screens (a phone held sideways) */
+  @media (max-height: 520px) {
+    .screen { padding: 10px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left)); gap: 8px; }
+    .mtitle { font-size: 24px; }
+    .mb { font-size: 15px; border-radius: 14px; }
+    .mb.big { font-size: 20px; }
+    .mb.card { font-size: 26px; padding: 6px 4px 8px; } .mb.card b { font-size: 15px; } .mb.card small { font-size: 10px; }
+    .grid2 { gap: 8px 10px; grid-template-columns: repeat(3, minmax(120px, 220px)); }
+    .grid5 { gap: 8px; } .grid4 { gap: 8px; }
+    .logo .l1 { font-size: 64px; } .logo .l2 { font-size: 30px; } .logo .sig { font-size: 44px; }
+    .logo.small .l1 { font-size: 40px; } .logo.small .l2 { font-size: 20px; }
+    .chargrid { grid-template-columns: repeat(5, 54px); gap: 6px; }
+    .mb.pc { width: 54px; } .mb.pc img { width: 46px; height: 46px; } .mb.pc span { font-size: 8px; }
+    .charinfo h2 { font-size: 22px; } .charinfo p, .srow, .wclass { font-size: 12px; } .srow i { height: 8px; }
+    .kartpanel { gap: 6px; padding: 8px 12px; } .olab { font-size: 13px; } .mb.oval { min-width: 170px; } .mb.oval.wide { min-width: 230px; }
+    .mb.sw { width: 28px; height: 28px; }
+    .mb.cup b { font-size: 15px; } .cupicon { width: 44px; height: 44px; font-size: 24px; } .mb.cup ul { font-size: 10px; }
+    .mb.trk b { font-size: 12px; } .mb.trk small { font-size: 10px; }
+    .rrow { font-size: 14px; padding: 2px 8px; } .rrow img { width: 26px; height: 26px; }
+    .hint { font-size: 11px; } .howcard { font-size: 12px; } .howcard h3 { font-size: 16px; } .itemlist i { font-size: 18px; }
+    .bigtime { font-size: 44px; } .laps { font-size: 14px; } .unlock { font-size: 16px; }
+    .opt { padding: 2px 8px; } .opts { gap: 6px; } .codein { font-size: 24px; }
+    .charwrap { flex-direction: row; gap: 10px; }
+    .charinfo { width: 210px; padding: 8px 10px; } .charinfo p { margin: 2px 0 4px; }
+    .kartpanel { width: min(600px, 66vw); display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 6px 12px; align-items: center; }
+    .kartpanel > div:first-child { grid-row: 1 / span 5; }
+    .kartpanel .opt { flex-direction: column; align-items: stretch; gap: 2px; }
+    .kartpanel .mb.oval, .kartpanel .mb.oval.wide { min-width: 0; width: 100%; padding: 4px 6px; font-size: 13px; }
+    .kartpanel .swatches { max-width: none; } .kartpanel .mb.sw { width: 24px; height: 24px; }
+    .kartpanel .hint { display: none; }
+    .kartpanel .mb.big { grid-column: 2; }
+  }
 </style>
 </head>
 <body>
@@ -191,6 +255,7 @@
 <div id="hud"></div>
 <div id="fps"></div>
 <div id="menu"></div>
+<div id="rotate"><b>📱</b>Turn your phone sideways<br>to race!</div>
 
 <script src="../lib/three.min.js"></script>
 <script src="js/util.js"></script>
@@ -217,6 +282,7 @@
 <script src="js/camera.js"></script>
 <script src="js/view.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/game.js"></script>
 <script src="../lib/peerjs.min.js"></script>

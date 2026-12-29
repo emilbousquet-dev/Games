@@ -26,8 +26,8 @@ HG.Game = (function () {
       document.body.innerHTML = '<div style="padding:40px;font:20px sans-serif;color:#fff">Sorry! Your browser can\'t show 3D games (WebGL is off). Try Chrome or Edge.</div>';
       return false;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, HG.settings.gfx === 'high' ? 2 : HG.settings.gfx === 'medium' ? 1.25 : 1));
-    renderer.shadowMap.enabled = HG.settings.gfx !== 'low';
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, HG.settings.gfx === 'high' ? (HG.isPhone ? 1.5 : 2) : HG.settings.gfx === 'medium' ? 1.25 : 1));
+    renderer.shadowMap.enabled = HG.settings.gfx === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -38,6 +38,7 @@ HG.Game = (function () {
     if (HG.FX) HG.FX.init(scene);
     if (HG.Post) HG.Post.init(renderer);
     HG.Input.init();
+    if (HG.Touch) HG.Touch.init();
     HG.HUD.init();
     resize();
     window.addEventListener('resize', resize);
@@ -152,6 +153,7 @@ HG.Game = (function () {
       if (HG.Menu && HG.Menu.render3D) HG.Menu.render3D(renderer, dt);
       else { renderer.setRenderTarget(null); renderer.clear(); }
     }
+    if (HG.Touch) HG.Touch.update();
     HG.Input.endFrame();
   }
 

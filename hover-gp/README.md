@@ -12,6 +12,19 @@ Play **alone**, with a **friend on the same computer** (split screen), or **onli
 2. Press **START**, pick a mode, pick your racer, build your hover ride, and GO!
 3. Turn the sound on: every world has its own song, and the music gets faster on the **FINAL LAP**. 🔊
 
+## Play on a phone 📱
+
+The game works on phones and tablets too! Hold your phone **sideways**.
+
+- **Steer**: slide your **left thumb** on the ◀ ▶ pad (a little = a small turn).
+- **DRIFT**: hold the big blue button with your right thumb while you steer.
+- **ITEM**: tap the pink button (or the item box at the top). Hold it to drag the item behind you.
+- **BRAKE**: the small red button. The gas is automatic.
+- **Pause**: the **II** button at the top.
+
+Phones start on **MEDIUM** graphics. If it's slow, choose **GRAPHICS: LOW** in SETTINGS.
+Online racing only works when you open `hover-gp/index.html` from this folder, not from the Claude link.
+
 ## Controls
 
 | | 1 player | Player 1 (split screen) | Player 2 (split screen) | 🎮 Controller |
@@ -175,5 +188,7 @@ If the game is slow, open **SETTINGS** and set **GRAPHICS: LOW** (then reload th
 | `js/audio.js` | all the music and sounds (made with math, no sound files!) |
 | `js/menu.js`, `js/save.js` | menus, Grand Prix, trophies, unlocks |
 | `js/net.js` | online racing |
+| `js/touch.js` | the touch buttons for phones and tablets |
+| `tools/build-artifact.sh` | makes a copy of the game that can be shared as a Claude artifact |
 | `js/game.js` | the main loop and split screen |
 | `../lib/peerjs.min.js` | [PeerJS](https://peerjs.com) for online play (MIT license) |
