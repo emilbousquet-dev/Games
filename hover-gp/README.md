@@ -15,6 +15,7 @@ Play **alone**, with a **friend on the same computer** (split screen), or **onli
 ## Play on a phone 📱
 
 The game works on phones and tablets too! Hold your phone **sideways**.
+You can also play it from the Claude link: https://claude.ai/artifact/HPeNsgyG3LEjmFbR5UQjCw
 
 - **Steer**: slide your **left thumb** on the ◀ ▶ pad (a little = a small turn).
 - **DRIFT**: hold the big blue button with your right thumb while you steer.
