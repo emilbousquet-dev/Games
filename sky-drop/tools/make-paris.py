@@ -150,4 +150,4 @@ def model(path, unit):
     return dict(unit=unit, parts=[[[round(c, 3) for c in col], n] for col, n in parts], points=b64(pts.astype('<i2')))
 mit = open(f'{MODELS}/eiffel-tower/LICENSE').read().strip().replace('\n', '\n// ')
 write('landmarks.js', 'Models of famous places, from https://github.com/AlbertAZ1992/every-landmark\n// ' + mit, 'LANDMARKS', dict(
-    eiffel=model(f'{MODELS}/eiffel-tower/near.glb', 0.02), arc=model(f'{MODELS}/arc-de-triomphe/far.glb', 0.01), notredame=model(f'{MODELS}/notre-dame/far.glb', 0.01)))
+    eiffel=model(f'{MODELS}/eiffel-tower/near.glb', 0.02), arc=model(f'{MODELS}/arc-de-triomphe/near.glb', 0.01), notredame=model(f'{MODELS}/notre-dame/near.glb', 0.01)))

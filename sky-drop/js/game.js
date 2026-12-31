@@ -182,7 +182,7 @@
     $('cTitle').textContent = title; $('cStars').innerHTML = starRow(stars);
     const row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
     $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(spot ? spot.name : on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
-    $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + save.best[id];
+    $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + (save.best[id] || 0);
     $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on);
   }
 
@@ -329,6 +329,7 @@
     renderer.render(scene, cam);
   }
   drawJumps(); SD.World.showRings(T[ti]); P.enterPlane(T[ti]);
+  SD.cam = cam;
   SD.game = { get easy() { return easy; }, tick, goUp, J, next, T, get ti() { return ti; }, save };
   $('play').disabled = false; $('play').textContent = 'Play';
   requestAnimationFrame(frame);

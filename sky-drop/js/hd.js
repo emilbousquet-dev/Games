@@ -96,11 +96,11 @@ SD.HD = (function () {
   const blank = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
   function texture(im, color, sharp) { const t = new THREE.Texture(im); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = sharp || 8; if (color) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
 
-  // ---------- leaves: a picture of a small branch, drawn with 260 little leaves ----------
+  // ---------- leaves: a picture of a small branch, drawn with 900 little leaves ----------
   function leafTexture() {
-    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 5; const R = () => (s = s * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = 'rgba(70,100,40,0.004)'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 260; i++) { const a = R() * 6.28, r = Math.sqrt(R()) * 104, l = 34 + (i / 260) * 30 + R() * 12; g.save(); g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); g.rotate(R() * 6.28); g.fillStyle = `hsl(${78 + R() * 26},${34 + R() * 18}%,${l}%)`; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.strokeStyle = `hsla(80,30%,${l - 16}%,.7)`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.stroke(); g.restore(); }
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); let s = 5; const R = () => (s = s * 16807 % 2147483647) / 2147483647;
+    g.fillStyle = 'rgba(70,100,40,0.004)'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 900; i++) { const a = R() * 6.28, r = Math.pow(R(), 0.62) * 232, l = 30 + (i / 900) * 32 + R() * 14; g.save(); g.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); g.rotate(R() * 6.28); g.fillStyle = `hsl(${78 + R() * 26},${34 + R() * 18}%,${l}%)`; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.strokeStyle = `hsla(80,30%,${l - 16}%,.7)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.stroke(); g.restore(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   return { SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture };

@@ -138,7 +138,7 @@ SD.World = (function () {
   function target(place, x, z, y, r, only) {   // only = you can only see it during its own jump
     targetTex = targetTex || bullseyeTexture();
     const top = new THREE.MeshLambertMaterial({ map: targetTex }), side = mat('#ffffff');
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3, 32), [side, top, side]);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3, 96), [side, top, side]);
     m.position.set(x, y, z); cur.group.add(m);
     const top3 = cyl(x, z, r, y - 1.5, y + 1.5);
     // a colored beam of light so you can find it from the sky
@@ -359,6 +359,7 @@ SD.World = (function () {
 
   function update(dt, time, p, next) {
     if (M.stream) M.stream(p);
+    if (M.live) M.live(dt, p);
     root.fog.near = M.fog[0]; root.fog.far = M.fog[1];
     if (M.sea) { M.sea.position.x = p.x; M.sea.position.z = p.z; }
     for (const t of targets) for (const r of t.rings) {
