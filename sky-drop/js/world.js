@@ -14,11 +14,13 @@ SD.U = {
 SD.World = (function () {
   const U = SD.U, HALF = 3000, N = 200, CELL = HALF * 2 / N;
   const heights = new Float32Array((N + 1) * (N + 1));
-  const colliders = [];   // things you can stand on or crash into
-  const targets = [], balloons = [];
+  // Each map (the island, Paris...) has its own shapes, its own targets and its own things to crash into.
+  const newMap = (id) => ({ id, group: new THREE.Group(), colliders: [], balloons: [], half: 3000, fog: [1800, 7500] });
+  const maps = {}, targets = [];
+  let M, cur;             // M = the map you are flying in, cur = the map we are building right now
   const LAVA = { x: 1450, z: -1350, r: 95, y: 285 };
   const ARCH = { x: -250, z: -350, R: 95, t: 14, y: 0 };
-  let scene, seed = 7;
+  let root, seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
   // ---------- the shape of the land ----------
@@ -102,23 +104,29 @@ SD.World = (function () {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    cur.group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
   }
 
   // ---------- little helpers to build things ----------
   const mat = (color) => new THREE.MeshLambertMaterial({ color });
-  function add(geo, color, x, y, z) { const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color) : color); m.position.set(x, y, z); scene.add(m); return m; }
+  function add(geo, color, x, y, z) { const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color) : color); m.position.set(x, y, z); cur.group.add(m); return m; }
   // many copies of one shape, drawn all at once (fast!)
-  function many(geo, list) {
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), list.length), o = new THREE.Object3D(), c = new THREE.Color();
+  function many(geo, list, vertexColors) {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: !!vertexColors }), list.length), o = new THREE.Object3D(), c = new THREE.Color();
     list.forEach((e, i) => {
       o.position.set(e.x, e.y, e.z); o.scale.set(e.sx, e.sy, e.sz); o.updateMatrix();
       m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(e.color));
     });
-    m.frustumCulled = false; scene.add(m);
+    m.frustumCulled = false; cur.group.add(m);
   }
-  const box = (x, z, w, d, y0, y1) => colliders.push({ kind: 'box', x, z, w: w / 2, d: d / 2, y0, y1 });
-  const cyl = (x, z, r, y0, y1) => colliders.push({ kind: 'cyl', x, z, r, y0, y1 });
+  const solid = (c) => { cur.colliders.push(c); return c; };
+  const box = (x, z, w, d, y0, y1) => solid({ kind: 'box', x, z, w: w / 2, d: d / 2, y0, y1 });
+  const cyl = (x, z, r, y0, y1) => solid({ kind: 'cyl', x, z, r, y0, y1 });
+  const poly = (pts, y0, y1) => {            // any flat shape: pts = [x, z, x, z, ...]
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
+    return solid({ kind: 'poly', pts, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2, d: (z1 - z0) / 2, y0, y1 });
+  };
 
   // ---------- targets ----------
   let targetTex;
@@ -127,17 +135,18 @@ SD.World = (function () {
     [['#ffffff', 128], ['#ff3b30', 112], ['#ffffff', 80], ['#ff3b30', 51], ['#ffd400', 20]].forEach(([col, r]) => { g.fillStyle = col; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
-  function target(place, x, z, y, r) {
+  function target(place, x, z, y, r, only) {   // only = you can only see it during its own jump
     targetTex = targetTex || bullseyeTexture();
     const top = new THREE.MeshLambertMaterial({ map: targetTex }), side = mat('#ffffff');
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3, 32), [side, top, side]);
-    m.position.set(x, y, z); scene.add(m);
-    cyl(x, z, r, y - 1.5, y + 1.5);
+    m.position.set(x, y, z); cur.group.add(m);
+    const top3 = cyl(x, z, r, y - 1.5, y + 1.5);
     // a colored beam of light so you can find it from the sky
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.16, r * 0.16, 600, 10, 1, true),
       new THREE.MeshBasicMaterial({ color: place.color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.set(x, y + 302, z); scene.add(beam);
-    targets.push({ place, x, z, y: y + 1.5, r, beam });
+    beam.position.set(x, y + 302, z); cur.group.add(beam);
+    const t = { place, x, z, y: y + 1.5, r, map: cur.id, group: cur.group, only: only ? [m, beam] : null, beam, solid: top3 };
+    targets.push(t); return t;
   }
 
   // ---------- rings (the checkpoints) ----------
@@ -152,21 +161,22 @@ SD.World = (function () {
     const pink = (s) => {
       if (p.id === 'canyon') return new THREE.Vector3(canyonX(t.z + s), t.y + 16 + s * 0.5, t.z + s);     // follow the canyon
       if (p.id === 'arch') return spot(s, s < 190 ? 10 + s * 0.2 : 48 + (s - 190) * 0.5, 0);             // under the arch
+      if (p.id === 'legs') return spot(s, 4 + s * 0.42, 0);                                              // low, between the legs
       return spot(s, 14 + s * 0.5, Math.sin(s / 520 * Math.PI) * p.wiggle);
     };
     const S1 = 460, last = pink(S1);
     // GOLD: 10 rings. The path wiggles, and it is steep in some parts (dive!) and flat in others (fly forward!)
     const y0 = last.y - t.y + 85, y1 = SD.S.jumpHeight - 90, n = 10, s0 = S1 + 75, len = (y1 - y0) * 0.5;
     const gold = (u) => {                                       // u = 0 at the bottom, 1 at the top
-      const q = p.id === 'canyon' ? last.x - t.x : p.id === 'arch' ? 0 : Math.sin(S1 / 520 * Math.PI) * p.wiggle;
+      const q = p.id === 'canyon' ? last.x - t.x : p.id === 'arch' || p.id === 'legs' ? 0 : Math.sin(S1 / 520 * Math.PI) * p.wiggle;
       const v = spot(s0 + len * (u + Math.sin(u * Math.PI * 4) * 0.035), y0 + (y1 - y0) * u, Math.sin(u * Math.PI * 2.5) * p.wiggle);
       v.x += p.id === 'canyon' ? q : away.z * q; if (p.id !== 'canyon') v.z -= away.x * q;
       return v;
     };
     const put = (pos, next, kind) => {
       const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: kind === 'gold' ? '#ffc400' : '#ff3ea5' }));
-      m.position.copy(pos); m.lookAt(next); m.visible = false; scene.add(m);
-      list.push({ pos, mesh: m, kind, size: kind === 'gold' ? 1 : 1.35, state: 'wait', pop: 0, dir: next.clone().sub(pos).normalize() });
+      m.position.copy(pos); m.lookAt(next); m.visible = false; t.group.add(m);
+      list.push({ pos, mesh: m, kind, size: kind === 'gold' || p.id === 'legs' ? 1 : 1.35, state: 'wait', pop: 0, dir: next.clone().sub(pos).normalize() });
     };
     for (let i = n - 1; i >= 0; i--) put(gold(i / (n - 1)), i ? gold((i - 0.5) / (n - 1)) : last, 'gold');
     for (let i = 4; i >= 0; i--) { const s = 80 + (S1 - 80) * i / 4; put(pink(s), pink(Math.max(10, s - 30)), 'pink'); }
@@ -215,8 +225,6 @@ SD.World = (function () {
     add(new THREE.BoxGeometry(26, 14, 70), '#7a4a26', 2040, 5, 2300); add(new THREE.BoxGeometry(2.5, 60, 2.5), '#5a3519', 2040, 40, 2300);
     add(new THREE.BoxGeometry(34, 30, 1.5), '#ffffff', 2040, 48, 2302); box(2040, 2300, 26, 70, -10, 12);
 
-    targets.sort((a, b) => SD.PLACES.indexOf(a.place) - SD.PLACES.indexOf(b.place));
-    targets.forEach(makeTrail);
   }
 
   function makeNature() {
@@ -226,7 +234,7 @@ SD.World = (function () {
       const x = (rnd() * 2 - 1) * 2500, z = (rnd() * 2 - 1) * 2500, h = heightAt(x, z);
       if (h < 12 || h > 330 || noise(x / 260 + 70, z / 260) < 0.5) continue;
       if (Math.hypot(x, z - 1000) < 470 || Math.hypot(x - 1500, z - 650) < 680 || Math.hypot(x - LAVA.x, z - LAVA.z) < 460) continue;
-      if (targets.some((t) => Math.hypot(x - t.x, z - t.z) < 75) || Math.hypot(x - ARCH.x, z - ARCH.z) < 130) continue;
+      if (targets.some((t) => t.map === 'island' && Math.hypot(x - t.x, z - t.z) < 75) || Math.hypot(x - ARCH.x, z - ARCH.z) < 130) continue;
       const s = 0.8 + rnd() * 0.9;
       sticks.push({ x, y: h + 2 * s, z, sx: s, sy: s, sz: s, color: '#8a5a2b' });
       tops.push({ x, y: h + 11 * s, z, sx: s, sy: s, sz: s, color: rnd() < 0.5 ? '#2f8a3c' : '#3da24a' });
@@ -241,75 +249,130 @@ SD.World = (function () {
     }
     const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }), puffs.length), o = new THREE.Object3D();
     puffs.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.scale.set(p.sx, p.sy, p.sz); o.updateMatrix(); cm.setMatrixAt(i, o.matrix); });
-    cm.frustumCulled = false; scene.add(cm);
+    cm.frustumCulled = false; cur.group.add(cm);
     // hot air balloons: bounce on them!
     [[-600, 620, 300, '#ff4f6d'], [700, 520, 300, '#5b7cfa'], [500, 700, -900, '#ffb703'], [-1700, 560, -300, '#8a5cff'], [-500, 480, 1500, '#00b894'], [1000, 640, 1500, '#ff7a1a']].forEach(([x, y, z, c]) => {
       const g = new THREE.Group();
       const ball = new THREE.Mesh(new THREE.SphereGeometry(32, 16, 12), mat(c)); g.add(ball);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(32.4, 32.4, 9, 16, 1, true), mat('#ffffff')); g.add(band);
       const basket = new THREE.Mesh(new THREE.BoxGeometry(9, 8, 9), mat('#8a5a2b')); basket.position.y = -48; g.add(basket);
-      g.position.set(x, y, z); scene.add(g); balloons.push({ x, y, z, r: 33, mesh: g, base: y, squash: 0 });
+      g.position.set(x, y, z); cur.group.add(g); cur.balloons.push({ x, y, z, r: 33, mesh: g, base: y, squash: 0 });
     });
   }
 
-  function init(s) {
-    scene = s;
-    scene.background = new THREE.Color('#8fd0ff');
-    scene.fog = new THREE.Fog('#8fd0ff', 1800, 7500);
-    scene.add(new THREE.HemisphereLight('#ffffff', '#a8b890', 2.1));
-    const sun = new THREE.DirectionalLight('#fff4d6', 2.2); sun.position.set(0.6, 1, 0.35); scene.add(sun);
+  function buildIsland() {
     makeLand(); makePlaces(); makeNature();
-    SD.World.sea = add(new THREE.CircleGeometry(9000, 48), '#2b9fe0', 0, 0, 0); SD.World.sea.rotation.x = -Math.PI / 2;
+    cur.sea = add(new THREE.CircleGeometry(9000, 48), '#2b9fe0', 0, 0, 0); cur.sea.rotation.x = -Math.PI / 2;
+    Object.assign(cur, { floor: islandFloor, bump: archBump, lava: lavaAt, drawMap: drawIsland });
+  }
+  function init(s) {
+    root = s;
+    root.background = new THREE.Color('#8fd0ff'); root.fog = new THREE.Fog('#8fd0ff', 1800, 7500);
+    root.add(new THREE.HemisphereLight('#ffffff', '#a8b890', 2.1));
+    const sun = new THREE.DirectionalLight('#fff4d6', 2.2); sun.position.set(0.6, 1, 0.35); root.add(sun);
+    const build = (id, f) => { cur = maps[id] = newMap(id); cur.group.visible = false; root.add(cur.group); f(); sortColliders(cur); };
+    build('island', buildIsland);
+    build('paris', () => SD.buildParis({ map: cur, U, rnd, add, many, mat, box, cyl, poly, target }));
+    targets.sort((a, b) => SD.PLACES.indexOf(a.place) - SD.PLACES.indexOf(b.place));
+    targets.forEach(makeTrail);
+    use('island');
+  }
+  // go to another map
+  function use(id) {
+    M = maps[id]; for (const k in maps) maps[k].group.visible = k === id;
+    root.fog.near = M.fog[0]; root.fog.far = M.fog[1];
   }
 
   // ---------- questions the player asks the world ----------
-  const inside = (c, x, z, m) => c.kind === 'box' ? Math.abs(x - c.x) < c.w + m && Math.abs(z - c.z) < c.d + m : Math.hypot(x - c.x, z - c.z) < c.r + m;
+  // A city has thousands of walls. We sort them into squares of 64 m, so we only check the ones close to you.
+  const SQ = 64, key = (i, j) => i * 4096 + j;
+  function sortColliders(m) {
+    m.near = new Map();
+    for (const c of m.colliders) {
+      const w = (c.r || c.w) + 1, d = (c.r || c.d) + 1;
+      for (let i = Math.floor((c.x - w) / SQ); i <= Math.floor((c.x + w) / SQ); i++) for (let j = Math.floor((c.z - d) / SQ); j <= Math.floor((c.z + d) / SQ); j++) {
+        const k = key(i, j); if (!m.near.has(k)) m.near.set(k, []); m.near.get(k).push(c);
+      }
+    }
+  }
+  const NONE = [], close = (x, z) => M.near.get(key(Math.floor(x / SQ), Math.floor(z / SQ))) || NONE;
+  // is this point inside a flat shape? and which wall is the closest?
+  function inPoly(p, x, z) {
+    let yes = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) yes = !yes;
+    return yes;
+  }
+  function wall(p, x, z) {
+    let best = { d: 1e9 };
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const ax = p[j], az = p[j + 1], ex = p[i] - ax, ez = p[i + 1] - az, l = ex * ex + ez * ez || 1, t = U.clamp(((x - ax) * ex + (z - az) * ez) / l, 0, 1), dx = x - ax - ex * t, dz = z - az - ez * t, d = Math.hypot(dx, dz);
+      if (d < best.d) { const n = Math.sqrt(l); best = { d, x: ez / n, z: -ex / n }; }   // the direction that points away from the building
+    }
+    return best;
+  }
+  const inside = (c, x, z, m) => {
+    if (c.off) return false;
+    if (c.kind === 'cyl') return Math.hypot(x - c.x, z - c.z) < c.r + m;
+    if (Math.abs(x - c.x) >= c.w + m || Math.abs(z - c.z) >= c.d + m) return false;
+    return c.kind === 'box' || inPoly(c.pts, x, z) || (m > 0 && wall(c.pts, x, z).d < m);
+  };
+  function islandFloor(x, z) {
+    const y = heightAt(x, z);
+    return y < 0 && Math.hypot(x - LAVA.x, z - LAVA.z) > 200 ? { y: -0.9, water: true } : { y, water: false };
+  }
   // the floor under you: the land, a roof, or the water. "fromY" = where your feet were
   function floorAt(x, z, fromY) {
-    let y = heightAt(x, z), water = false;
-    if (y < 0 && Math.hypot(x - LAVA.x, z - LAVA.z) > 200) { y = -0.9; water = true; }
-    for (const c of colliders) if (c.y1 > y && fromY >= c.y1 - 1.6 && inside(c, x, z, 0)) { y = c.y1; water = false; }
-    return { y, water };
+    const f = M.floor(x, z);
+    for (const c of close(x, z)) if (c.y1 > f.y && fromY >= c.y1 - 1.6 && inside(c, x, z, 0)) { f.y = c.y1; f.water = false; }
+    return f;
   }
   // did you bump into the side of something? gives back which way to push you out
   function bump(p) {
-    for (const c of colliders) {
+    for (const c of close(p.x, p.z)) {
       if (p.y >= c.y1 - 1.6 || p.y + 2.4 < c.y0 || !inside(c, p.x, p.z, 0.8)) continue;
       const dx = p.x - c.x, dz = p.z - c.z;
       if (c.kind === 'cyl') { const l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l, push: c.r + 0.85 - l }; }
+      if (c.kind === 'poly') { const w = wall(c.pts, p.x, p.z); return { x: w.x, z: w.z, push: inPoly(c.pts, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d) }; }
       const ox = c.w + 0.85 - Math.abs(dx), oz = c.d + 0.85 - Math.abs(dz);
       return ox < oz ? { x: Math.sign(dx) || 1, z: 0, push: ox } : { x: 0, z: Math.sign(dz) || 1, push: oz };
     }
+    return M.bump ? M.bump(p) : null;
+  }
+  function archBump(p) {
     const ax = p.x - ARCH.x, ay = p.y + 1.2 - ARCH.y, az = p.z - ARCH.z, l = Math.hypot(ax, ay);
     const q = l - ARCH.R, gap = Math.hypot(q, az);
     if (ay > 0 && gap < ARCH.t + 0.8) { const s = Math.abs(az) > Math.abs(q) ? { x: 0, z: Math.sign(az) || 1 } : { x: Math.sign(q * ax) || 1, z: 0 }; return { ...s, push: 1 }; }
     return null;
   }
   const lavaAt = (p) => Math.hypot(p.x - LAVA.x, p.z - LAVA.z) < LAVA.r + 20 && p.y < LAVA.y + 2;
-  const balloonAt = (p) => balloons.find((b) => Math.hypot(p.x - b.x, p.y + 1.2 - b.y, p.z - b.z) < b.r + 1);
+  const balloonAt = (p) => M.balloons.find((b) => Math.hypot(p.x - b.x, p.y + 1.2 - b.y, p.z - b.z) < b.r + 1);
 
   // show only the rings of the jump you are doing
   const RING_COLORS = { gold: '#ffc400', pink: '#ff3ea5' };
   function showRings(t) {
+    use(t.map);
+    for (const o of targets) if (o.only) { for (const m of o.only) m.visible = o === t; o.solid.off = o !== t; }
     for (const o of targets) for (const r of o.rings) { r.state = 'wait'; r.pop = 0; r.mesh.visible = o === t; r.mesh.scale.setScalar(r.size); r.mesh.material.color.set(RING_COLORS[r.kind]); }
   }
 
   function update(dt, time, p, next) {
-    SD.World.sea.position.x = p.x; SD.World.sea.position.z = p.z;
+    if (M.sea) { M.sea.position.x = p.x; M.sea.position.z = p.z; }
     for (const t of targets) for (const r of t.rings) {
       if (!r.mesh.visible) continue;
       if (r.state === 'got') { r.pop += dt * 2.5; r.mesh.scale.setScalar(r.size + r.pop * 1.4); if (r.pop > 1) r.mesh.visible = false; }
       else if (r.state === 'miss') r.mesh.material.color.set('#8b98a5');
       else r.mesh.scale.setScalar(r.size * (r === next ? 1.06 + Math.sin(time * 7) * 0.06 : 1));   // the next ring pulses
     }
-    for (const b of balloons) {
+    // the light beams fade away when you get close, so they never hide the view
+    for (const t of targets) if (t.map === M.id) t.beam.material.opacity = 0.35 * U.smooth(350, 1000, Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z));
+    for (const b of M.balloons) {
       b.y = b.base + Math.sin(time * 0.6 + b.x) * 8; b.squash = Math.max(0, b.squash - dt * 2);
       b.mesh.position.y = b.y; b.mesh.scale.set(1 + b.squash * 0.25, 1 - b.squash * 0.35, 1 + b.squash * 0.25);
     }
   }
 
   // the little map in the corner
-  function drawMap(size) {
+  function drawIsland(size) {
     const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
     g.fillStyle = '#2b9fe0'; g.fillRect(0, 0, size, size);
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
@@ -320,5 +383,11 @@ SD.World = (function () {
     return c;
   }
 
-  return { init, update, heightAt, floorAt, bump, lavaAt, balloonAt, showRings, drawMap, targets, balloons, colliders, HALF };
+  return {
+    init, use, update, floorAt, bump, balloonAt, showRings, targets, maps,
+    lavaAt: (p) => !!M.lava && M.lava(p),
+    landAt: (x, z) => M.floor(x, z).y,
+    spot: (p) => (M.spot ? M.spot(p) : null),       // did you land somewhere special?
+    get map() { return M; }, get balloons() { return M.balloons; },
+  };
 })();

@@ -3,13 +3,19 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.1.** The graphics are simple shapes on purpose: first we make it FUN, then we make it pretty.
+> **Test version 0.2: now with PARIS!** 🗼 The graphics are simple shapes on purpose: first we make it FUN, then we make it pretty.
 
 ## How to play
 
 1. Open **`sky-drop/index.html`** in Chrome, Edge or Firefox (just double-click it).
-2. Click **Play**, or pick one of the 8 jumps.
+2. Click **Play**, or pick one of the 11 jumps.
 3. Wait for **3, 2, 1, Jump!** and press **Space**.
+
+## The places
+
+- **Paris** 🗼: the real streets, parks and river around the Eiffel Tower, taken from a real map!
+  Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
+- **The island** 🏝️: 8 jumps with a volcano, a canyon, a giant arch and a floating island.
 
 ## The two parts of a jump
 
@@ -31,6 +37,7 @@ Open your parachute in the **pink part** of the bar on the left. Too late = **SP
 - **Ring**: 50 points. Don't miss any and it goes x2, x3, x4, x5!
 - **Perfect ring**: fly through the exact middle for 50 extra.
 - **Landing**: 300 on the target, 600 near the middle, 1000 for a **bullseye**.
+- **On the Eiffel Tower**: 500 if you land on one of its floors.
 - **Soft landing**: 200 extra. Go fast with `W`, then hold `S` just before you touch the ground.
 
 **Stars**: ★ land on the right target, ★★ and get half of the rings, ★★★ get 12 rings and land near the middle.
@@ -39,6 +46,7 @@ Open your parachute in the **pink part** of the bar on the left. Too late = **SP
 
 - Fall into the volcano. 🌋
 - Land on a hot air balloon. 🎈
+- Find the Arc de Triomphe in Paris.
 - Walk off the roof of the tower and open your parachute.
 
 ## Change the game yourself!
@@ -51,8 +59,19 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | File | What's inside |
 |---|---|
 | `index.html` | the page, the menu and everything on the screen |
-| `js/settings.js` | the numbers and the 8 jumps (edit me!) |
+| `js/settings.js` | the numbers and the 11 jumps (edit me!) |
 | `js/world.js` | the island, the town, the rings and the targets |
+| `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
+| `js/paris-map.js` | the real map of Paris, as numbers |
+| `js/landmarks.js` | the Eiffel Tower and Arc de Triomphe models |
 | `js/player.js` | the skydiver: how you fall, fly and land |
 | `js/sound.js` | the sounds (made with math, no sound files!) |
 | `js/game.js` | keys, camera, points and the main loop |
+| `tools/make-paris.py` | the program that made the two Paris files (you don't need it to play) |
+
+## Thank you to
+
+- **Map of Paris**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
+  `js/paris-map.js` is under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Eiffel Tower and Arc de Triomphe models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
+- **[three.js](https://threejs.org)**: the 3D library, MIT License.

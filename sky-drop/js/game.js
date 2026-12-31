@@ -42,7 +42,7 @@
     const dir = v.clone().normalize(), aim = new THREE.Vector3();
     // the lines get longer when you go faster. Lines right in front of your eyes are hidden.
     rush(dt, windLine, U.clamp((sp - 18) / 60, 0, 1), (o, b) => { aim.copy(o.position).add(dir); o.lookAt(aim); const near = b.p.dot(dir) > 0 && b.p.length() < 5 ? 0.001 : 1; o.scale.set(near, near, near * sp * 0.075 * b.k); });
-    const high = P.pos.y - SD.World.heightAt(P.pos.x, P.pos.z);
+    const high = P.pos.y - SD.World.landAt(P.pos.x, P.pos.z);
     rush(dt, wisps, P.state === 'drop' && flying ? U.smooth(20, 60, sp) * U.smooth(120, 420, high) : 0, (o, b) => { o.quaternion.copy(cam.quaternion); const s = U.smooth(12, 40, b.p.length()) * b.k + 0.001; o.scale.set(s * 22, s * 13, 1); });
   }
 
@@ -132,18 +132,18 @@
   function onLand(e) {
     if (J.over) return; J.over = true;
     let hit = null, dist = 1e9;
-    for (const t of T) { const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z); if (d < dist) { dist = d; hit = t; } }
-    const on = dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r;
-    const land = on ? (k < 0.17 ? S.bullseye : k < 0.5 ? S.nearMiddle : S.onTarget) : dist < 120 ? S.almost : 0;
+    for (const t of T) { if (t.map !== T[ti].map || t.solid.off) continue; const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z); if (d < dist) { dist = d; hit = t; } }
+    const on = dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r, spot = on ? null : SD.World.spot(P.pos);
+    const land = on ? (k < 0.17 ? S.bullseye : k < 0.5 ? S.nearMiddle : S.onTarget) : spot ? spot.points : dist < 120 ? S.almost : 0;
     const soft = !e.water && e.down < 2.2 ? S.softLanding : 0, ringPts = J.points, total = ringPts + land + soft, id = T[ti].place.id;
     const all = T[ti].rings.length, right = on && hit === T[ti], stars = right ? 1 + (J.rings >= all * 0.5 ? 1 : 0) + (J.rings >= all * 0.8 && k < 0.5 ? 1 : 0) : 0;
     J.points = total;
     const record = total > (save.best[id] || 0); if (record) save.best[id] = total;
     save.stars[id] = Math.max(save.stars[id] || 0, stars); keep(); drawJumps();
-    const title = on ? (k < 0.17 ? 'Bullseye!' : k < 0.5 ? 'Great landing!' : 'On the target!') : e.water ? 'Splash!' : dist < 120 ? 'So close!' : 'You landed!';
+    const title = on ? (k < 0.17 ? 'Bullseye!' : k < 0.5 ? 'Great landing!' : 'On the target!') : spot ? spot.title : e.water ? 'Splash!' : dist < 120 ? 'So close!' : 'You landed!';
     $('cTitle').textContent = title; $('cStars').innerHTML = starRow(stars);
     const row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
-    $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
+    $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(spot ? spot.name : on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
     $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + save.best[id];
     $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on);
   }
@@ -223,11 +223,11 @@
     el.hidden = false; el.style.color = n.kind === 'gold' ? '#ffc400' : '#ff3ea5';
     el.style.left = 50 + x * 38 + '%'; el.style.top = 50 - y * 34 + '%'; el.style.transform = `translate(-50%,-50%) rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)`;
   }
-  const mc = $('map'), mg = mc.getContext('2d'), base = SD.World.drawMap(mc.width);
-  const mx = (x) => (x / SD.World.HALF + 1) / 2 * mc.width;
+  const mc = $('map'), mg = mc.getContext('2d'), bases = {};
+  const mx = (x) => U.clamp((x / SD.World.map.half + 1) / 2, 0.04, 0.96) * mc.width;
   function map() {
-    mg.drawImage(base, 0, 0);
-    T.forEach((t, i) => { mg.fillStyle = t.place.color; mg.strokeStyle = '#fff'; mg.lineWidth = 4; mg.beginPath(); mg.arc(mx(t.x), mx(t.z), i === ti ? 13 : 8, 0, 7); mg.fill(); mg.stroke(); });
+    const m = SD.World.map; mg.drawImage(bases[m.id] || (bases[m.id] = m.drawMap(mc.width)), 0, 0);
+    T.forEach((t, i) => { if (t.map !== m.id || t.solid.off) return; mg.fillStyle = t.place.color; mg.strokeStyle = '#fff'; mg.lineWidth = 4; mg.beginPath(); mg.arc(mx(t.x), mx(t.z), i === ti ? 13 : 8, 0, 7); mg.fill(); mg.stroke(); });
     mg.save(); mg.translate(mx(P.pos.x), mx(P.pos.z)); mg.rotate(Math.PI - P.yaw); mg.fillStyle = '#ff6a00'; mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.beginPath(); mg.moveTo(0, -17); mg.lineTo(12, 13); mg.lineTo(0, 6); mg.lineTo(-12, 13); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
   }
   mc.addEventListener('click', () => openMenu());
@@ -236,7 +236,8 @@
   const star = (on) => `<svg viewBox="0 0 20 20" class="${on ? 'on' : ''}"><path d="M10 1.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L10 15.1 4.7 18l1.1-6L1.4 7.8l6-.8z"/></svg>`;
   const starRow = (n) => [1, 2, 3].map((k) => star(k <= n)).join('');
   function drawJumps() {
-    $('jumps').innerHTML = T.map((t, i) => `<button type="button" id="jump-${t.place.id}" data-i="${i}" class="${i === ti ? 'pick' : ''}" style="--c:${t.place.color}"><span>${t.place.name}</span><i aria-label="${save.stars[t.place.id] || 0} of 3 stars">${starRow(save.stars[t.place.id] || 0)}</i></button>`).join('');
+    const button = (t, i) => `<button type="button" id="jump-${t.place.id}" data-i="${i}" class="${i === ti ? 'pick' : ''}" style="--c:${t.place.color}"><span>${t.place.name}</span><i aria-label="${save.stars[t.place.id] || 0} of 3 stars">${starRow(save.stars[t.place.id] || 0)}</i></button>`;
+    $('jumps').innerHTML = [['paris', 'Paris'], ['island', 'The island']].map(([id, name]) => `<h3>${name}</h3>` + T.map((t, i) => (t.map === id ? button(t, i) : '')).join('')).join('');
     text('allStars', `${Object.values(save.stars).reduce((a, b) => a + b, 0)} of ${T.length * 3} stars`);
   }
   $('jumps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; begin(); closeMenu(); goUp(+b.dataset.i); });

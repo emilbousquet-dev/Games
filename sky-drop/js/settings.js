@@ -40,12 +40,17 @@ SD.S = {
   ringPoints: 50,      // x2, x3, x4, x5 if you don't miss any!
   perfectRing: 50,     // extra points for the exact middle of a ring
   bullseye: 1000, nearMiddle: 600, onTarget: 300, almost: 100,
-  softLanding: 200,
+  softLanding: 200, towerLanding: 500,
 };
 
 // The 8 jumps. x and z = where on the map (0,0 is the middle).
 // from = which side you come from (0 to 360), wiggle = how curvy the rings are (bigger = harder)
 SD.PLACES = [
+  // PARIS: the Eiffel Tower is at 0,0
+  { id: 'champ',   name: 'Champ de Mars',   map: 'paris', color: '#2f9e44', from: 0,   wiggle: 12 },
+  { id: 'legs',    name: 'Under the Tower', map: 'paris', color: '#8a5cff', from: 180, wiggle: 28 },
+  { id: 'top',     name: 'The Very Top',    map: 'paris', color: '#ff5a4f', from: 60,  wiggle: 40 },
+  // THE ISLAND
   { id: 'town',    name: 'Sunny Town',      x: 0,     z: 1000,  color: '#ff5a4f', from: 0,   wiggle: 10 },
   { id: 'lake',    name: 'Blue Lake',       x: -1350, z: 500,   color: '#00b3c7', from: 80,  wiggle: 20 },
   { id: 'pirate',  name: 'Treasure Island', x: 2300,  z: 2150,  color: '#f2b200', from: 235, wiggle: 26 },
