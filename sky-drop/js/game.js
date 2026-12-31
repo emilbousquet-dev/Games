@@ -12,7 +12,8 @@
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
   SD.World.init(scene); P.build(scene);
-  function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+  let sharp = 1.5;
+  function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, sharp)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
 
   // white wind lines and little bits of cloud that rush past you: this is what makes it FEEL fast
@@ -48,7 +49,7 @@
 
   // ---------- controls ----------
   const keys = {}, look = { x: 0, y: 0, wait: 0 }, stick = { id: null, x: 0, y: 0 }, touch = { dive: false };
-  let pressMain = false;
+  let pressMain = false, hintFor = '';
   const BIND = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'dive', ShiftRight: 'dive' };
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -89,9 +90,46 @@
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // ---------- controller ----------
+  // Left stick = move, A = jump out and open the parachute, RT = dive. Right stick = look around.
+  // Y = jump again, X = next jump, Start = menu. In the menu: left stick to choose, A to pick.
+  const pad = { id: -1, x: 0, y: 0, dive: false, was: [], moved: false, seen: false, on: false };
+  const usePad = (on) => { if (document.body.classList.toggle('controller', on) !== pad.on) { pad.on = on; hintFor = ''; } };
+  addEventListener('keydown', () => usePad(false)); addEventListener('pointerdown', () => { usePad(false); if (started) Snd.start(); });
+  function readPad(dt) {
+    let all = [], blocked = false; try { all = [...navigator.getGamepads()].filter((g) => g && g.connected); } catch (e) { blocked = true; }
+    const busy = (g) => g.buttons.some((b) => b.pressed), g = all.find(busy) || all.find((q) => q.index === pad.id) || all[0];
+    if (menuOpen) text('padLine', blocked ? 'This page is not allowed to use controllers.' : g ? 'Controller found! Left stick to choose, A to pick.' : 'Controller: plug it in and press any button on it.');
+    pad.x = pad.y = 0; pad.dive = false; if (!g) { pad.seen = false; pad.was = []; return; }
+    if (g.index !== pad.id) { pad.id = g.index; pad.was = []; }
+    if (!pad.seen) { pad.seen = true; if (!menuOpen) say('Controller found!'); }
+    // sticks never rest exactly in the middle, so very small moves don't count
+    const axis = (i) => { const v = g.axes[i] || 0, a = Math.abs(v); return a < 0.18 ? 0 : Math.sign(v) * Math.min(1, (a - 0.18) / 0.77); };
+    const now = g.buttons.map((b) => b.pressed || b.value > 0.35), hit = (i) => now[i] && !pad.was[i], x = axis(0), y = -axis(1);
+    if (now.some(Boolean) || x || y) usePad(true);
+    if (menuOpen) {
+      const dx = now[15] ? 1 : now[14] ? -1 : Math.abs(x) > 0.5 && Math.abs(x) > Math.abs(y) ? Math.sign(x) : 0, dy = dx ? 0 : now[13] ? 1 : now[12] ? -1 : Math.abs(y) > 0.5 ? -Math.sign(y) : 0;
+      if ((dx || dy) && !pad.moved) choose(dx, dy); pad.moved = !!(dx || dy);
+      if (hit(0)) { pad.was = now; ($('menu').querySelector('.chosen') || $('play')).click(); return; }
+      if (hit(9) && started) closeMenu();
+    } else {
+      pad.x = x; pad.y = y; pad.dive = !!now[7];
+      if (hit(0)) pressMain = true;
+      if (hit(3)) goUp(); else if (hit(2)) nextJump(); else if (hit(9)) openMenu();
+      const rx = axis(2), ry = axis(3); if (g.mapping === 'standard' && (rx || ry)) { look.x -= rx * 2.8 * dt; look.y = U.clamp(look.y + ry * 1.8 * dt, -0.9, 0.9); look.wait = 0.5; }
+    }
+    pad.was = now;
+  }
+  // in the menu: go to the closest button in the direction of the stick
+  function choose(dx, dy) {
+    const all = [$('play'), ...$('jumps').querySelectorAll('button')], old = $('menu').querySelector('.chosen') || $('play'), at = (b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [ox, oy] = at(old);
+    let best = null, bd = 1e9; for (const b of all) { if (b === old) continue; const [bx, by] = at(b), go = (bx - ox) * dx + (by - oy) * dy, side = Math.abs((bx - ox) * dy) + Math.abs((by - oy) * dx); if (go > 4 && (dy || side < 12) && go + side * 0.4 < bd) { bd = go + side * 0.4; best = b; } }
+    for (const b of all) b.classList.toggle('chosen', b === (best || old)); (best || old).scrollIntoView({ block: 'nearest' });
+  }
+
   function readInput() {
     const dead = (v) => (Math.abs(v) < 0.12 ? 0 : v);
-    const i = { x: U.clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + dead(stick.x), -1, 1), y: U.clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + dead(stick.y), -1, 1), dive: !!keys.dive || touch.dive, main: pressMain };
+    const i = { x: U.clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + dead(stick.x) + pad.x, -1, 1), y: U.clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + dead(stick.y) + pad.y, -1, 1), dive: !!keys.dive || touch.dive || pad.dive, main: pressMain };
     pressMain = false; return i;
   }
 
@@ -102,7 +140,7 @@
   function goUp(i) {
     if (typeof i === 'number') ti = i;
     Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
-    SD.World.showRings(T[ti]); P.enterPlane(T[ti]); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
+    SD.World.showRings(T[ti]); P.enterPlane(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
     say(T[ti].place.name, 1.6); snapCam = true;
   }
   function nextJump() { goUp((ti + 1) % T.length); }
@@ -192,15 +230,21 @@
     ground: [['R', 'jump again'], ['N', 'next jump'], ['W A S D', 'walk around']],
     splat: [],
   };
+  const PAD_HINTS = {
+    plane: [['A', 'jump'], ['Left stick', 'steer the plane']],
+    drop: [['Left stick', 'turn, fly far, brake'], ['RT', 'dive'], ['A', 'parachute']],
+    chute: [['Left stick', 'turn'], ['Up', 'fast and steep'], ['Down', 'float, and land softly']],
+    ground: [['Y', 'jump again'], ['X', 'next jump'], ['Left stick', 'walk around']],
+    splat: [],
+  };
   const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: '' };
-  let hintFor = '';
   const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   function hud(dt) {
     const st = P.state, floor = SD.World.floorAt(P.pos.x, P.pos.z, P.pos.y).y, high = Math.max(0, P.pos.y - floor), sp = st === 'plane' ? S.planeSpeed : P.vel.length();
     text('points', String(J.points)); text('chain', J.chain > 1 ? 'x' + Math.min(5, J.chain) : ''); text('ringCount', `${J.rings} of ${T[ti].rings.length} rings`);
     text('speed', String(Math.round(sp * 3.6))); text('high', Math.round(high) + ' m');
     $('needle').style.bottom = U.clamp(high / 1550, 0, 1) * 100 + '%'; $('high').style.bottom = $('needle').style.bottom;
-    if (hintFor !== st) { hintFor = st; $('hint').innerHTML = HINTS[st].map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(''); $('tMain').textContent = MAIN[st]; $('tMain').hidden = !MAIN[st]; $('tDive').hidden = st !== 'drop'; $('bar').hidden = st === 'ground'; document.body.dataset.state = st; }
+    if (hintFor !== st) { hintFor = st; $('hint').innerHTML = (pad.on ? PAD_HINTS : HINTS)[st].map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(''); $('tMain').textContent = MAIN[st]; $('tMain').hidden = !MAIN[st]; $('tDive').hidden = st !== 'drop'; $('bar').hidden = st === 'ground'; document.body.dataset.state = st; }
     // countdown in the plane: jump at the right moment
     if (st === 'plane') {
       const e = T[ti].exit, d = (e.x - P.pos.x) * Math.sin(P.yaw) + (e.z - P.pos.z) * Math.cos(P.yaw), s = d / S.planeSpeed;
@@ -224,11 +268,14 @@
     el.style.left = 50 + x * 38 + '%'; el.style.top = 50 - y * 34 + '%'; el.style.transform = `translate(-50%,-50%) rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)`;
   }
   const mc = $('map'), mg = mc.getContext('2d'), bases = {};
-  const mx = (x) => U.clamp((x / SD.World.map.half + 1) / 2, 0.04, 0.96) * mc.width;
+  // in Paris the map moves with you, on the island it stands still
+  let mapX = 0, mapZ = 0; const mv = (v, mid) => U.clamp(((v - mid) / SD.World.map.half + 1) / 2, 0.04, 0.96) * mc.width, mx = (x) => mv(x, mapX), mz = (z) => mv(z, mapZ);
   function map() {
-    const m = SD.World.map; mg.drawImage(bases[m.id] || (bases[m.id] = m.drawMap(mc.width)), 0, 0);
-    T.forEach((t, i) => { if (t.map !== m.id || t.solid.off) return; mg.fillStyle = t.place.color; mg.strokeStyle = '#fff'; mg.lineWidth = 4; mg.beginPath(); mg.arc(mx(t.x), mx(t.z), i === ti ? 13 : 8, 0, 7); mg.fill(); mg.stroke(); });
-    mg.save(); mg.translate(mx(P.pos.x), mx(P.pos.z)); mg.rotate(Math.PI - P.yaw); mg.fillStyle = '#ff6a00'; mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.beginPath(); mg.moveTo(0, -17); mg.lineTo(12, 13); mg.lineTo(0, 6); mg.lineTo(-12, 13); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
+    const m = SD.World.map; const pic = bases[m.id] || (bases[m.id] = m.drawMap(mc.width)), half = mc.width / 2;
+    mapX = m.follow ? P.pos.x : 0; mapZ = m.follow ? P.pos.z : 0;
+    if (m.follow) { mg.fillStyle = '#b3afa8'; mg.fillRect(0, 0, mc.width, mc.width); mg.drawImage(pic, half - pic.at(mapX, 0), half - pic.at(mapZ, 1)); } else mg.drawImage(pic, 0, 0);
+    T.forEach((t, i) => { if (t.map !== m.id || t.solid.off) return; mg.fillStyle = t.place.color; mg.strokeStyle = '#fff'; mg.lineWidth = 4; mg.beginPath(); mg.arc(mx(t.x), mz(t.z), i === ti ? 13 : 8, 0, 7); mg.fill(); mg.stroke(); });
+    mg.save(); mg.translate(mx(P.pos.x), mz(P.pos.z)); mg.rotate(Math.PI - P.yaw); mg.fillStyle = '#ff6a00'; mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.beginPath(); mg.moveTo(0, -17); mg.lineTo(12, 13); mg.lineTo(0, 6); mg.lineTo(-12, 13); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
   }
   mc.addEventListener('click', () => openMenu());
 
@@ -261,9 +308,18 @@
     }
     if (P.state === 'splat' && P.timer > 1.4) goUp();
   }
+  // Is this computer or phone having a hard time? Then draw a bit less far and less sharp, so it stays smooth.
+  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8]]; let easy = 0, slowSum = 0, slowN = 0;
+  function keepSmooth(ms) {
+    if (SD.testing || menuOpen || ms > 400) return;                     // (a very long frame = you were in another tab)
+    slowSum += ms; if (++slowN < 100) return;
+    const mean = slowSum / slowN; slowSum = slowN = 0;
+    if (mean < 25 || easy === EASIER.length - 1) return;
+    const [far, s] = EASIER[++easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far);
+  }
   function frame(t) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000)); last = t;
+    requestAnimationFrame(frame); keepSmooth(t - last);
+    const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000)); last = t; readPad(dt);
     if (menuOpen && started) { renderer.render(scene, cam); return; }       // paused
     const inp = menuOpen ? NONE : readInput();
     if (!SD.testing) tick(dt, inp);
@@ -273,7 +329,7 @@
     renderer.render(scene, cam);
   }
   drawJumps(); SD.World.showRings(T[ti]); P.enterPlane(T[ti]);
-  SD.game = { tick, goUp, J, next, T, get ti() { return ti; }, save };
+  SD.game = { get easy() { return easy; }, tick, goUp, J, next, T, get ti() { return ti; }, save };
   $('play').disabled = false; $('play').textContent = 'Play';
   requestAnimationFrame(frame);
 })();

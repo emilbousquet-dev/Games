@@ -43,7 +43,7 @@ SD.S = {
   softLanding: 200, towerLanding: 500,
 };
 
-// The 8 jumps. x and z = where on the map (0,0 is the middle).
+// The 11 jumps. x and z = where on the map (0,0 is the middle).
 // from = which side you come from (0 to 360), wiggle = how curvy the rings are (bigger = harder)
 SD.PLACES = [
   // PARIS: the Eiffel Tower is at 0,0

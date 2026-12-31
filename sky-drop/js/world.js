@@ -122,10 +122,10 @@ SD.World = (function () {
   const solid = (c) => { cur.colliders.push(c); return c; };
   const box = (x, z, w, d, y0, y1) => solid({ kind: 'box', x, z, w: w / 2, d: d / 2, y0, y1 });
   const cyl = (x, z, r, y0, y1) => solid({ kind: 'cyl', x, z, r, y0, y1 });
-  const poly = (pts, y0, y1) => {            // any flat shape: pts = [x, z, x, z, ...]
+  const poly = (pts, y0, y1, holes) => {     // any flat shape: pts = [x, z, x, z, ...]
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < pts.length; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }
-    return solid({ kind: 'poly', pts, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2, d: (z1 - z0) / 2, y0, y1 });
+    return solid({ kind: 'poly', pts, holes: holes && holes.length ? holes : null, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / 2, d: (z1 - z0) / 2, y0, y1 });
   };
 
   // ---------- targets ----------
@@ -272,7 +272,7 @@ SD.World = (function () {
     const sun = new THREE.DirectionalLight('#fff4d6', 2.2); sun.position.set(0.6, 1, 0.35); root.add(sun);
     const build = (id, f) => { cur = maps[id] = newMap(id); cur.group.visible = false; root.add(cur.group); f(); sortColliders(cur); };
     build('island', buildIsland);
-    build('paris', () => SD.buildParis({ map: cur, U, rnd, add, many, mat, box, cyl, poly, target }));
+    build('paris', () => SD.buildParis({ map: cur, U, rnd, add, mat, box, poly, target, addSolid: (m, c) => { cur = m; addSolid(m, c); } }));
     targets.sort((a, b) => SD.PLACES.indexOf(a.place) - SD.PLACES.indexOf(b.place));
     targets.forEach(makeTrail);
     use('island');
@@ -287,12 +287,13 @@ SD.World = (function () {
   // A city has thousands of walls. We sort them into squares of 64 m, so we only check the ones close to you.
   const SQ = 64, key = (i, j) => i * 4096 + j;
   function sortColliders(m) {
-    m.near = new Map();
-    for (const c of m.colliders) {
-      const w = (c.r || c.w) + 1, d = (c.r || c.d) + 1;
-      for (let i = Math.floor((c.x - w) / SQ); i <= Math.floor((c.x + w) / SQ); i++) for (let j = Math.floor((c.z - d) / SQ); j <= Math.floor((c.z + d) / SQ); j++) {
-        const k = key(i, j); if (!m.near.has(k)) m.near.set(k, []); m.near.get(k).push(c);
-      }
+    m.near = m.near || new Map(); for (const c of m.colliders) addSolid(m, c); m.colliders = [];
+  }
+  function addSolid(m, c) {
+    if (c.sorted) return; c.sorted = true; m.near = m.near || new Map();
+    const w = (c.r || c.w) + 1, d = (c.r || c.d) + 1;
+    for (let i = Math.floor((c.x - w) / SQ); i <= Math.floor((c.x + w) / SQ); i++) for (let j = Math.floor((c.z - d) / SQ); j <= Math.floor((c.z + d) / SQ); j++) {
+      const k = key(i, j); if (!m.near.has(k)) m.near.set(k, []); m.near.get(k).push(c);
     }
   }
   const NONE = [], close = (x, z) => M.near.get(key(Math.floor(x / SQ), Math.floor(z / SQ))) || NONE;
@@ -310,11 +311,14 @@ SD.World = (function () {
     }
     return best;
   }
+  // a building can have a courtyard: a hole where you are outside again
+  const inBlock = (c, x, z) => inPoly(c.pts, x, z) && !(c.holes && c.holes.some((h) => inPoly(h, x, z)));
+  const blockWall = (c, x, z) => { let w = wall(c.pts, x, z); if (c.holes) for (const h of c.holes) { const q = wall(h, x, z); if (q.d < w.d) w = q; } return w; };
   const inside = (c, x, z, m) => {
     if (c.off) return false;
     if (c.kind === 'cyl') return Math.hypot(x - c.x, z - c.z) < c.r + m;
     if (Math.abs(x - c.x) >= c.w + m || Math.abs(z - c.z) >= c.d + m) return false;
-    return c.kind === 'box' || inPoly(c.pts, x, z) || (m > 0 && wall(c.pts, x, z).d < m);
+    return c.kind === 'box' || inBlock(c, x, z) || (m > 0 && blockWall(c, x, z).d < m);
   };
   function islandFloor(x, z) {
     const y = heightAt(x, z);
@@ -332,7 +336,7 @@ SD.World = (function () {
       if (p.y >= c.y1 - 1.6 || p.y + 2.4 < c.y0 || !inside(c, p.x, p.z, 0.8)) continue;
       const dx = p.x - c.x, dz = p.z - c.z;
       if (c.kind === 'cyl') { const l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l, push: c.r + 0.85 - l }; }
-      if (c.kind === 'poly') { const w = wall(c.pts, p.x, p.z); return { x: w.x, z: w.z, push: inPoly(c.pts, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d) }; }
+      if (c.kind === 'poly') { const w = blockWall(c, p.x, p.z); return { x: w.x, z: w.z, push: inBlock(c, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d) }; }
       const ox = c.w + 0.85 - Math.abs(dx), oz = c.d + 0.85 - Math.abs(dz);
       return ox < oz ? { x: Math.sign(dx) || 1, z: 0, push: ox } : { x: 0, z: Math.sign(dz) || 1, push: oz };
     }
@@ -356,6 +360,8 @@ SD.World = (function () {
   }
 
   function update(dt, time, p, next) {
+    if (M.stream) M.stream(p);
+    root.fog.near = M.fog[0]; root.fog.far = M.fog[1];
     if (M.sea) { M.sea.position.x = p.x; M.sea.position.z = p.z; }
     for (const t of targets) for (const r of t.rings) {
       if (!r.mesh.visible) continue;
@@ -389,5 +395,7 @@ SD.World = (function () {
     landAt: (x, z) => M.floor(x, z).y,
     spot: (p) => (M.spot ? M.spot(p) : null),       // did you land somewhere special?
     get map() { return M; }, get balloons() { return M.balloons; },
+    edge(p) { return M.edge ? M.edge(p) : null; },
+    prepare(p) { if (M.stream) M.stream(p, true); },     // build everything around this point now
   };
 })();

@@ -3,7 +3,7 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.2: now with PARIS!** 🗼 The graphics are simple shapes on purpose: first we make it FUN, then we make it pretty.
+> **Test version 0.3: now with ALL of PARIS!** 🗼 The graphics are simple shapes on purpose: first we make it FUN, then we make it pretty.
 
 ## How to play
 
@@ -13,7 +13,8 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 
 ## The places
 
-- **Paris** 🗼: the real streets, parks and river around the Eiffel Tower, taken from a real map!
+- **Paris** 🗼: the **whole city**, taken from a real map! Every street, park and bridge is in the right place, with 150 000 trees.
+  Steer the plane before you jump, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
   Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
 - **The island** 🏝️: 8 jumps with a volcano, a canyon, a giant arch and a floating island.
 
@@ -29,6 +30,18 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 
 The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound. Drag the mouse to look around.
 On a phone: left thumb steers, buttons on the right.
+
+**With a controller** 🎮 (plug it in and press any button on it):
+
+| Button | What it does |
+|---|---|
+| Left stick | move: turn, fly far, brake |
+| `A` | jump out of the plane, then open the parachute |
+| `RT` | **DIVE!** |
+| Right stick | look around |
+| `Y` / `X` / `Start` | jump again / next jump / menu |
+
+In the menu, choose with the left stick and pick with `A`.
 
 Open your parachute in the **pink part** of the bar on the left. Too late = **SPLAT!** and you lose your points.
 
@@ -46,7 +59,7 @@ Open your parachute in the **pink part** of the bar on the left. Too late = **SP
 
 - Fall into the volcano. 🌋
 - Land on a hot air balloon. 🎈
-- Find the Arc de Triomphe in Paris.
+- Find the Arc de Triomphe, Notre-Dame and the glass pyramid of the Louvre in Paris.
 - Walk off the roof of the tower and open your parachute.
 
 ## Change the game yourself!
@@ -63,7 +76,7 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/world.js` | the island, the town, the rings and the targets |
 | `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
 | `js/paris-map.js` | the real map of Paris, as numbers |
-| `js/landmarks.js` | the Eiffel Tower and Arc de Triomphe models |
+| `js/landmarks.js` | the Eiffel Tower, Arc de Triomphe and Notre-Dame models |
 | `js/player.js` | the skydiver: how you fall, fly and land |
 | `js/sound.js` | the sounds (made with math, no sound files!) |
 | `js/game.js` | keys, camera, points and the main loop |
@@ -73,5 +86,5 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 
 - **Map of Paris**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
   `js/paris-map.js` is under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
-- **Eiffel Tower and Arc de Triomphe models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
+- **Eiffel Tower, Arc de Triomphe and Notre-Dame models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
 - **[three.js](https://threejs.org)**: the 3D library, MIT License.
