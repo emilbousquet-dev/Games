@@ -1,5 +1,6 @@
 // Loads the armoured fighter and puts copies of him in the world.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { smooth } from './textures.js';
 
 const TYPES = { Float32Array, Int8Array, Uint8Array, Uint32Array, Int16Array };
@@ -26,7 +27,7 @@ export function readFighter(buffer) {
       ? new THREE.QuaternionKeyframeTrack(`${t.bone}.quaternion`, get(t.times), Float32Array.from(get(t.values), v => v / 32767))
       : new THREE.VectorKeyframeTrack(`${t.bone}.position`, get(t.times), get(t.values))));
   }
-  return { bones: head.bones, armor: head.armor.map(shape), sword: head.sword.map(shape), clips };
+  return { bones: head.bones, armor: head.armor.map(shape), armorLow: head.armorLow.map(shape), cache: new Map(), cape: head.cape, sword: head.sword.map(shape), clips };
 }
 
 export function makeSword(data, materials) {
@@ -43,15 +44,23 @@ function glow() {
   glowTexture = new THREE.DataTexture(d, n, n); glowTexture.magFilter = THREE.LinearFilter; glowTexture.needsUpdate = true; return glowTexture;
 }
 
-export function makeFighter(data, materials, { without = [] } = {}) {
+// Parts with the same material become one drawing, which is much faster.
+function dressed(data, set, parts) {
+  const key = set + (parts ? parts.join() : ''); if (data.cache.has(key)) return data.cache.get(key);
+  const by = {}; for (const p of data[set]) if (!parts || parts.includes(p.name)) (by[p.material] ||= []).push(p.geometry);
+  const list = Object.entries(by).map(([material, g]) => ({ material, geometry: g.length > 1 ? mergeGeometries(g) : g[0] }));
+  data.cache.set(key, list); return list;
+}
+
+export function makeFighter(data, materials, { parts = null, eyes: hasEyes = true } = {}) {
   const root = new THREE.Group(), bones = data.bones.map(b => { const o = new THREE.Bone(); o.name = b.name; o.position.fromArray(b.pos); o.quaternion.fromArray(b.quat); return o; });
   data.bones.forEach((b, i) => { if (b.parent >= 0) bones[b.parent].add(bones[i]); });
   root.add(bones[0]); root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones), find = n => bones.find(b => b.name === n), at = n => find(n).getWorldPosition(new THREE.Vector3());
-  for (const p of data.armor) {
-    if (without.includes(p.name)) continue;
+  const near = [], far = [];
+  for (const [set, list] of [['armor', near], ['armorLow', far]]) for (const p of dressed(data, set, parts)) {
     const m = new THREE.SkinnedMesh(p.geometry, materials[p.material]);
-    m.name = p.name; m.castShadow = m.receiveShadow = p.material !== 'eyes' && p.material !== 'dark'; m.frustumCulled = false;
+    list.push(m); m.visible = list === near; m.castShadow = m.receiveShadow = p.material !== 'eyes' && p.material !== 'dark'; m.frustumCulled = false;
     root.add(m); m.bind(skeleton, new THREE.Matrix4());
   }
   // The sword sits across the palm of the right hand.
@@ -63,7 +72,8 @@ export function makeFighter(data, materials, { without = [] } = {}) {
   hand.add(sword);
   // Glowing eyes. They shine brighter as a strong enemy learns how you fight.
   const head = find('head'), neck = find('neck'), lights = [], eyes = data.armor.find(p => p.name === 'eyes').geometry.attributes.position, inside = head.matrixWorld.clone().invert();
-  for (const side of [-1, 1]) {
+  const detail = on => { for (const m of near) m.visible = on; for (const m of far) m.visible = !on; };
+  for (const side of hasEyes ? [-1, 1] : []) {
     const c = new THREE.Vector3(); let k = 0;
     for (let i = 0; i < eyes.count; i++) if (Math.sign(eyes.getX(i)) === side) { c.add(new THREE.Vector3().fromBufferAttribute(eyes, i)); k++; }
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), color: materials.eyes.color.clone().multiplyScalar(0.3), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -82,5 +92,9 @@ export function makeFighter(data, materials, { without = [] } = {}) {
       bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn).multiply(world));
     }
   };
-  return { root, bones, skeleton, sword, find, setGlow, lookAt, mixer: new THREE.AnimationMixer(root), clips: data.clips };
+  // Arm and back poses are added on top of the animation. They must be taken off again every frame,
+  // or the back keeps twisting a bit more each time.
+  const mixer = new THREE.AnimationMixer(root), keep = bones.map(b => b.quaternion.clone());
+  const animate = dt => { bones.forEach((b, i) => b.quaternion.copy(keep[i])); mixer.update(dt); bones.forEach((b, i) => keep[i].copy(b.quaternion)); root.updateMatrixWorld(true); };
+  return { root, bones, skeleton, sword, animate, find, setGlow, lookAt, detail, lights, mixer, clips: data.clips };
 }

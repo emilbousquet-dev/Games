@@ -51,12 +51,12 @@ function steelSurface({ size = 512, seed = 3, rust = 0.5, tone = [0.47, 0.49, 0.
   });
 }
 
-export function armorMaterials({ cloth = [0.2, 0.035, 0.035], eyes = 0xff5a1a } = {}) {
+export function armorMaterials({ cloth = [0.36, 0.03, 0.03], tone = [0.42, 0.235, 0.225], eyes = 0xff4a1a } = {}) {
   const a = tileNoise(11), b = tileNoise(29);
   const ring = (x, y) => { const d = Math.hypot(x, y); return Math.max(0, 1 - ((d - 0.34) / 0.13) ** 2); };
   const mail = (u, v) => { const x = u * 8, y = v * 8, f = t => t - Math.floor(t) - 0.5; return Math.max(ring(f(x), f(y)), 0.85 * ring(f(x + 0.5), f(y + 0.5))); };
   return {
-    steel: material(steelSurface({ rust: 0.12 }), 2.4),
+    steel: material(steelSurface({ rust: 0.12, tone }), 2.4),
     blade: material(steelSurface({ seed: 17, rust: 0.12, tone: [0.72, 0.74, 0.77], scratches: 150, polish: 0.12 }), 1.6),
     gold: material(steelSurface({ size: 256, seed: 41, rust: 0.3, tone: [0.6, 0.43, 0.2], scratches: 80 }), 3),
     mail: material(surface(256, 2.2, (u, v) => mail(u, v), h => [0.06 + h * 0.3, 0.06 + h * 0.31, 0.065 + h * 0.33, 0.75 - h * 0.35, h > 0.25 ? 1 : 0.2]), 34),

@@ -37,13 +37,16 @@ const pack = parts => parts.map(p => {
   return { name: p.name, material: p.material, triangles: p.index.length / 3, position: put(new Float32Array(p.pos)), normal: put(new Int8Array(p.normals().map(v => Math.round(v * 127)))), uv: put(new Float32Array(p.uv)), wear: put(new Uint8Array(p.wear.map(v => Math.round(v * 255)))),
     skinIndex: put(new Uint8Array(p.skin.flatMap(s => [0, 1, 2, 3].map(k => s[k]?.[0] ?? 0)))), skinWeight: put(new Uint8Array(p.skin.flatMap(s => { const w = [0, 1, 2, 3].map(k => Math.round((s[k]?.[1] ?? 0) * 255)); w[0] += 255 - w.reduce((a, b) => a + b, 0); return w; }))), index: put(new Uint32Array(p.index)) };
 });
+const armor = buildArmor(human);
 const header = {
+  cape: armor.cape,
   bones: human.bones.map(b => ({ name: b.name.replace(/\./g, '_'), parent: b.parent, pos: b.pos.toArray(), quat: b.quat.toArray() })),
-  armor: pack(buildArmor(human)), sword: pack(buildSword()),
+  armor: pack(armor), armorLow: pack(buildArmor(human, true)), sword: pack(buildSword()),
   clips: Object.fromEntries(CLIPS.map(n => [n, human.clips[n].map(t => ({ bone: t.bone.replace(/\./g, '_'), path: t.path, times: put(new Float32Array(t.times)), values: t.path === 'rotation' ? put(new Int16Array(Array.from(t.values, v => Math.round(v * 32767)))) : put(new Float32Array(t.values)) }))])),
 };
 let head = Buffer.from(JSON.stringify(header)); head = Buffer.concat([head, Buffer.alloc((4 - (head.length + 4) % 4) % 4, 32)]);
 const n = Buffer.alloc(4); n.writeUInt32LE(head.length);
 fs.writeFileSync(new URL('../assets/fighter.bin', import.meta.url), Buffer.concat([n, head, ...chunks]));
 console.log('triangles', header.armor.map(p => `${p.name} ${p.triangles}`).join(', '), '| total', header.armor.reduce((s, p) => s + p.triangles, 0), '| sword', header.sword.reduce((s, p) => s + p.triangles, 0));
+console.log('far away', header.armorLow.reduce((s, p) => s + p.triangles, 0));
 console.log('file', ((size + head.length) / 1e6).toFixed(2), 'MB');

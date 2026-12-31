@@ -124,6 +124,10 @@ export function buildHuman({ shapes }) {
     if (n === 'hand') {
       const f = p => frame(p('f_middle.01' + s).clone().sub(p('hand' + s)), p('f_index.01' + s).clone().sub(p('f_pinky.01' + s)));
       turn[b.name] = f(ual).multiply(f(x => from[x]).invert());
+    } else if (n === 'foot') {
+      // Feet only turn sideways. Tilting them too made him walk on tiptoe.
+      const flat = v => v.setY(0).normalize(), c = 'toe' + s;
+      turn[b.name] = new Quaternion().setFromUnitVectors(flat(from[c].clone().sub(from[b.name])), flat(ual(c).clone().sub(b.pos)));
     } else if (next[n]) {
       const c = next[n] + s;
       turn[b.name] = new Quaternion().setFromUnitVectors(from[c].clone().sub(from[b.name]).normalize(), ual(c).clone().sub(b.pos).normalize());
@@ -135,6 +139,11 @@ export function buildHuman({ shapes }) {
     else { const p = bones[b.parent].name; to[b.name] = from[b.name].clone().sub(from[p]).applyQuaternion(turn[p]).add(to[p]); }
   }
 
+  // How much each part of the back moves the body at a certain height.
+  const spineAt = y => {
+    const [a, b, c] = ['spine.001', 'spine.002', 'spine.003'].map(n => smooth(from[n].y - 0.05, from[n].y + 0.05, y));
+    return [['hips', 1 - a], ['spine.001', a * (1 - b)], ['spine.002', b * (1 - c)], ['spine.003', c]];
+  };
   // Skin weights, moved over to the animation bones.
   const blend = verts.map(() => new Map());
   for (const [name, list] of Object.entries(weights)) {
@@ -143,8 +152,7 @@ export function buildHuman({ shapes }) {
       if (!verts[i]) continue;
       const add = (n, x) => { if (x > 0) blend[i].set(n, (blend[i].get(n) || 0) + x); };
       if (target !== 'torso') { add(target, w); continue; }
-      const [a, b, c] = ['spine.001', 'spine.002', 'spine.003'].map(n => smooth(from[n].y - 0.05, from[n].y + 0.05, verts[i].y));
-      add('hips', w * (1 - a)); add('spine.001', w * a * (1 - b)); add('spine.002', w * b * (1 - c)); add('spine.003', w * c);
+      for (const [n, k] of spineAt(verts[i].y)) add(n, w * k);
     }
   }
   const skinned = blend.map(m => {
@@ -175,5 +183,5 @@ export function buildHuman({ shapes }) {
       return { ...t, values };
     });
   }
-  return { verts: posed, uvs, groups, skin: skinned, bones: skeleton, clips: out, scale, drift };
+  return { verts: posed, uvs, groups, skin: skinned, bones: skeleton, clips: out, scale, drift, torso: y => spineAt(y + floor).filter(([, k]) => k > 0).map(([n, k]) => [at[n], k]).sort((a, b) => b[1] - a[1]) };
 }

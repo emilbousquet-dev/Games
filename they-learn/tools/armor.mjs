@@ -31,8 +31,10 @@ export class Part {
 }
 
 // A curved sheet of metal: at(t, a) gives a point, with t along the plate and a around it.
+let coarse = false;
 function sheet(part, { at, arc = () => FULL, rings, segs, length, thick = 0.005, skin, edge = true }) {
-  const near = edge ? [0, 0.003, 0.007, 0.013, 0.021].map(m => m / length).filter(t => t < 0.3) : [0];
+  if (coarse) { rings = Math.max(3, Math.round(rings * 0.4)); segs = Math.max(8, Math.round(segs * 0.45)); }
+  const near = edge ? (coarse ? [0, 0.012] : [0, 0.003, 0.007, 0.013, 0.021]).map(m => m / length).filter(t => t < 0.3) : [0];
   const ts = [...new Set([...near, ...Array.from({ length: rings - 1 }, (_, i) => (i + 1) / rings).filter(t => t > near.at(-1) * 1.5 && t < 1 - near.at(-1) * 1.5), ...near.map(t => 1 - t)])].sort((a, b) => a - b);
   const full = arc(0)[1] - arc(0)[0] > Math.PI * 2 - 0.01, grid = [], c = new Vector3(), e1 = new Vector3(), e2 = new Vector3();
   part.group++;
@@ -61,11 +63,13 @@ function sheet(part, { at, arc = () => FULL, rings, segs, length, thick = 0.005,
     const strip = pair.map(([p, q], k) => [part.vert(p, k * 0.02, 0, 1, part.skin[ids[k]]), part.vert(p.clone().lerp(q, flip), k * 0.02, thick, 0.5, part.skin[ids[k]])]);
     for (let k = 0; k < strip.length - 1; k++) part.quad(strip[k][0], strip[k + 1][0], strip[k + 1][1], strip[k][1]);
   };
+  if (coarse) return;
   rim(grid[0], grid[1]); rim(grid.at(-1), grid.at(-2));
   if (!full) { rim(grid.map(r => r[0]), grid.map(r => r[1])); rim(grid.map(r => r.at(-1)), grid.map(r => r.at(-2))); }
 }
 
-export function buildArmor(h) {
+export function buildArmor(h, far = false) {
+  coarse = far;
   const id = Object.fromEntries(h.bones.map((b, i) => [b.name, i])), J = n => h.bones[id[n]].world.clone();
   const main = i => h.bones[h.skin[i][0]?.[0] ?? 0].name, rigid = n => () => [[id[n], 1]];
   const two = (a, b, w) => (t, x) => { const k = clamp(typeof w === 'function' ? w(t, x) : w, 0, 1); return [[id[a], 1 - k], [id[b], k]].sort((p, q) => q[1] - p[1]); };
@@ -109,12 +113,13 @@ export function buildArmor(h) {
     } });
   };
   const rivet = (part, p, n, size, skin) => {
+    if (coarse) return;
     part.group++; const s = new Vector3(Math.abs(n.y) > 0.9 ? 1 : 0, Math.abs(n.y) > 0.9 ? 0 : 1, 0).cross(n).normalize(), u = n.clone().cross(s);
     const ring = (r, z) => Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2; return part.vert(p.clone().addScaledVector(s, Math.cos(a) * r).addScaledVector(u, Math.sin(a) * r).addScaledVector(n, z), i / 40, z * 5, 0.8, skin); });
     const A = ring(size, 0), B = ring(size * 0.72, size * 0.55), top = part.vert(p.clone().addScaledVector(n, size * 0.75), 0, 0, 1, skin);
     for (let i = 0; i < 8; i++) { const k = (i + 1) % 8; part.quad(A[i], A[k], B[k], B[i]); part.tri(B[i], B[k], top); }
   };
-  const make = (name, material, build) => { const p = new Part(name, material); build(p); parts.push(p); return p; };
+  const make = (name, material, build) => { if (coarse && /gloves|buckle|holes/.test(name)) return null; const p = new Part(name, material); build(p); parts.push(p); return p; };
   const up = new Vector3(0, 1, 0), front = new Vector3(0, 0, 1);
 
   // Cloth under the armour, and gloves.
@@ -140,13 +145,22 @@ export function buildArmor(h) {
     };
     for (const f of suit) p.quad(...f.map(([v, t]) => { const k = v + '/' + t; if (!map.has(k)) map.set(k, p.vert(tuck(v), h.uvs[t]?.[0] * 3 || 0, h.uvs[t]?.[1] * 3 || 0, 0, h.skin[v])); return map.get(k); }));
   });
-  const chestSkin = two('spine.003', 'spine.001', t => smooth(0.45, 0, t) * 0.7);
+  // A flat chest plate, and bands over the belly that slide over each other, so bending never opens a gap.
+  const angles = (a, b) => Array.from({ length: 13 }, (_, i) => mix(a, b, i / 12)), deep = t => Math.max(...angles(-0.7, 0.7).map(x => trunk.radius(t, x) * Math.cos(x))), wide = t => Math.max(...angles(1.0, 1.57).flatMap(x => [trunk.radius(t, x) * Math.sin(x), trunk.radius(t, -x) * Math.sin(x)]));
+  const most = Math.max(...angles(0.1, 0.75).map(deep)), widest = Math.max(...angles(0.3, 0.7).map(wide));
+  const flat = (r, t, x, off) => {
+    const f = Math.max(deep(t) - 0.012, most - 0.012 - 0.05 * Math.abs((t - 0.5) / 0.5) ** 2.4), w = Math.max(wide(t), widest - 0.045 * Math.abs((t - 0.55) / 0.5) ** 2);
+    const c = Math.cos(x), n = c > 0 ? 2.7 : 2.3, b = c > 0 ? f : Math.max(trunk.radius(t, Math.PI) - 0.004, 0.09);
+    return Math.max((Math.abs(Math.sin(x) / w) ** n + Math.abs(c / b) ** n) ** (-1 / n), trunk.radius(t, x) - 0.014) + off;
+  };
+  const height = t => waist + t * trunk.length, bodySkin = t => { const k = h.torso(height(t)).slice(0, 4); return () => k; };
   make('chest', 'steel', p => {
-    const wide = t => mix(1.62, 0.95, smooth(0.35, 0.95, t));
-    plate(p, trunk, { t: [0, 0.93], arc: t => [-wide(t), wide(t)], off: 0.02, rings: 20, segs: 40, roll: 0.006, skin: chestSkin,
-      shape: (r, t, x) => r + 0.03 * bump(t, 0.42, 0.34) * Math.cos(clamp(x, -1.5, 1.5)) + 0.012 * bump(x, 0, 0.09) * smooth(0.95, 0.6, t) - 0.012 * bump(t, 0, 0.12) });
-    plate(p, trunk, { t: [0, 0.96], arc: t => [Math.PI - wide(t), Math.PI + wide(t)], off: 0.016, rings: 16, segs: 32, roll: 0.006, skin: chestSkin });
-    for (const s of [-1, 1]) for (const t of [0.12, 0.3, 0.48]) { const x = s * (wide(t) - 0.12), r = trunk.radius(t * 0.93, x) + 0.024 + 0.03 * bump(t, 0.42, 0.34) * Math.max(0, Math.cos(x)); rivet(p, trunk.at(t * 0.93, x, r), trunk.dir(x), 0.0065, chestSkin(t)); }
+    const open = t => mix(1.5, 0.9, smooth(0.2, 0.95, t)), top = bodySkin(0.72);
+    const T = t => mix(0.34, 0.93, t);
+    plate(p, trunk, { t: [0.34, 0.93], arc: t => [-open(t), open(t)], rings: 14, segs: 40, roll: 0.005, skin: top, shape: (r, t, x) => flat(r, T(t), x, 0.024) + 0.003 * bump(x, 0, 0.05) });
+    plate(p, trunk, { t: [0.34, 0.95], arc: t => [Math.PI - open(t), Math.PI + open(t)], rings: 12, segs: 32, roll: 0.005, skin: top, shape: (r, t, x) => flat(r, T(t), x, 0.021) });
+    [[0.22, 0.44, 0.017], [0.1, 0.31, 0.012], [-0.06, 0.19, 0.007]].forEach(([a, b, off]) => plate(p, trunk, { t: [b, a], rings: 5, segs: 44, roll: 0.003, skin: bodySkin((a + b) / 2), shape: (r, t, x) => flat(r, mix(b, a, t), x, off + 0.003 * t) }));
+    for (const s of [-1, 1]) for (const t of [0.08, 0.3, 0.52]) { const x = s * (open(t) - 0.1); rivet(p, trunk.at(T(t), x, flat(0, T(t), x, 0.026)), trunk.dir(x), 0.0065, top()); }
   });
   make('belt', 'leather', p => plate(p, trunk, { t: [-0.075, 0.045], off: 0.03, segs: 40, rings: 4, roll: 0.002, skin: two('hips', 'spine.001', 0.5) }));
   make('buckle', 'gold', p => { const z = trunk.radius(-0.015, 0) + 0.034; p.core = () => trunk.mid(0); for (const r of [0.028]) sheet(p, { rings: 4, segs: 20, length: 0.05, edge: false, thick: 0.004, skin: two('hips', 'spine.001', 0.5), at: (t, x) => trunk.mid(-0.015).add(new Vector3(Math.sin(x) * mix(r, 0.013, t), Math.cos(x) * mix(r, 0.013, t), z + Math.sin(t * Math.PI) * 0.006)) }); });
@@ -201,10 +215,10 @@ export function buildArmor(h) {
   const cz = (Math.max(...skull.map(v => v.z)) + Math.min(...skull.map(v => v.z))) / 2 - 0.008, slit = (eye.y - low) / tall, headSkin = rigid('head');
   const shell = (s, x, grow = 0) => {
     const dome = s > 0.56 ? Math.sqrt(Math.max(0, 1 - ((s - 0.56) / 0.44) ** 2)) : 1;
-    const w = curve([[0, 0.083], [0.25, 0.093], [0.56, 0.099]], s), f = curve([[0, 0.104], [0.26, 0.122], [0.56, 0.12]], s), b = curve([[0, 0.092], [0.3, 0.108], [0.56, 0.118]], s);
-    const cx = Math.cos(x), sx = Math.sin(x), r = 1 / Math.sqrt((sx / w) ** 2 + (cx / (cx > 0 ? f : b)) ** 2);
-    const beak = 0.036 * bump(x, 0, 0.34) * curve([[0, 0.35], [0.28, 1], [0.5, 0.45], [0.62, 0]], s), ridge = 0.008 * (bump(x, 0, 0.07) + bump(Math.abs(x), Math.PI, 0.07)) * smooth(0.5, 0.66, s);
-    const R = (r + grow) * dome + beak + ridge * dome;
+    const w = curve([[0, 0.083], [0.25, 0.093], [0.56, 0.099]], s), f = curve([[0, 0.112], [0.3, 0.117], [0.56, 0.117]], s), b = curve([[0, 0.092], [0.3, 0.108], [0.56, 0.118]], s);
+    const cx = Math.cos(x), sx = Math.sin(x), n = cx > 0 ? 2 + 2.6 * smooth(0, 0.35, cx) * smooth(0.95, 0.6, s) : 2, r = (Math.abs(sx / w) ** n + Math.abs(cx / (cx > 0 ? f : b)) ** n) ** (-1 / n);
+    const ridge = 0.008 * (bump(x, 0, 0.07) + bump(Math.abs(x), Math.PI, 0.07)) * smooth(0.5, 0.66, s);
+    const R = (r + grow) * dome + ridge * dome;
     return new Vector3(sx * R, low + s * tall, cz + cx * R);
   };
   const gap = x => 0.0105 / tall * smooth(1.2, 0.85, Math.abs(x));
@@ -226,22 +240,9 @@ export function buildArmor(h) {
   });
   make('eyes', 'eyes', p => { p.core = v => v; for (const s of [-1, 1]) sheet(p, { rings: 6, segs: 12, length: 0.02, edge: false, skin: headSkin, at: (t, x) => { const q = shell(slit, s * 0.32), a = t * Math.PI; return new Vector3(q.x + Math.sin(a) * Math.cos(x) * 0.013, q.y + Math.sin(a) * Math.sin(x) * 0.006, q.z - 0.012 + Math.cos(a) * 0.005); } }); });
 
-  // Torn cloth in front, behind, and a cape.
-  const cloth = (name, { width, topAt, long, rows, cols, seed, skin, out }) => make(name, 'cloth', p => {
-    const rnd = random(seed), cut = Array.from({ length: cols + 1 }, () => 1 - rnd() ** 2 * 0.3), fold = rnd() * 6, grid = []; p.core = v => v; p.group++;
-    for (let i = 0; i <= rows; i++) grid.push(Array.from({ length: cols + 1 }, (_, j) => {
-      const u = j / cols * 2 - 1, v = i / rows * (i > rows * 0.6 ? mix(1, cut[j], (i / rows - 0.6) / 0.4) : 1), q = topAt(u);
-      q.x += u * width(v) - u * width(0); q.y -= v * long; q.addScaledVector(out, (0.02 + 0.05 * v) * Math.sin(u * 7 + fold) * Math.min(1, v * 3) * 0.45 + v * 0.05);
-      return p.vert(q, u * width(v), v * long, v > 0.93 ? 0.6 : 0, skin(v, u));
-    }));
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) p.quad(grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]);
-  });
-  const hang = (v, u) => { const k = smooth(0.1, 1, v) * 0.75, l = clamp(0.5 + u * 0.4, 0, 1); return [[id.hips, 1 - k], [id['thigh.L'], k * l], [id['thigh.R'], k * (1 - l)]].sort((a, b) => b[1] - a[1]); };
-  const around = (x, t, off) => trunk.at(t, x, Math.max(trunk.radius(t, x), 0.15) + off);
-  cloth('tabard', { width: v => 0.125 + v * 0.03, topAt: u => around(u * 0.75, -0.06, 0.046), long: 0.56, rows: 18, cols: 16, seed: 7, skin: hang, out: front });
-  cloth('tabard_back', { width: v => 0.14 + v * 0.05, topAt: u => around(Math.PI - u * 0.8, -0.06, 0.046), long: 0.6, rows: 18, cols: 16, seed: 21, skin: hang, out: new Vector3(0, 0, -1) });
-  cloth('cape', { width: v => 0.17 + v * 0.17, topAt: u => around(Math.PI - u * 1.0, 0.9, 0.035), long: 1.22, rows: 30, cols: 28, seed: 33, out: new Vector3(0, 0, -1),
-    skin: v => { const k = smooth(0.05, 0.6, v), q = smooth(0.5, 1, v) * 0.35; return [[id['spine.003'], 1 - k], [id.hips, k * (1 - q)], [id['thigh.L'], k * q / 2], [id['thigh.R'], k * q / 2]].sort((a, b) => b[1] - a[1]); } });
+  // Where the cape is tied: a row of points over the shoulder blades. The cape itself is real cloth, see src/cape.js.
+  parts.cape = Array.from({ length: 11 }, (_, i) => { const u = i / 10 * 2 - 1, x = Math.PI - u * 0.95; return trunk.at(0.9 - 0.05 * u * u, x, flat(0, 0.9, x, 0.034)).toArray(); });
+  coarse = false;
   return parts;
 }
 
