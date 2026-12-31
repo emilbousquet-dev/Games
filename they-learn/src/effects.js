@@ -48,16 +48,17 @@ export class Trail {
 export class Effects {
   constructor(scene, fires = []) {
     this.scene = scene; this.time = { value: 0 }; this.hot = new Particles(700, true, this.time); this.solid = new Particles(420, false, this.time); scene.add(this.hot.mesh, this.solid.mesh);
-    this.fires = fires; this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xff7a2c, 0, 26, 1.7); scene.add(l); return l; }); this.flash = new THREE.PointLight(0xffc27a, 0, 9, 1.8); scene.add(this.flash); this.trails = []; this.ember = 0;
+    this.fires = fires; this.lights = [0, 1].map(() => { const l = new THREE.PointLight(0xff7a2c, 0, 26, 1.7); scene.add(l); return l; }); this.flash = new THREE.PointLight(0xffc27a, 0, 9, 1.8); scene.add(this.flash); this.trails = []; this.ember = 0; this.fireNear = 999;
+    this.lamp = new THREE.PointLight(0xffd2a0, 5.5, 13, 1.25); scene.add(this.lamp); // a weak light close to you, so you can see who you fight
     // Real looking fire: a noise picture that rises and burns out.
     const flame = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { time: this.time },
-      vertexShader: 'varying vec2 q;varying float s;void main(){q=position.xy;vec3 o=modelMatrix[3].xyz;s=o.x+o.z;vec3 r=normalize(cross(vec3(0.,1.,0.),cameraPosition-o));vec3 p=o+r*position.x*.95+vec3(0.,position.y*1.0+.86,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
+      vertexShader: 'varying vec2 q;varying float s;void main(){q=position.xy;vec3 o=modelMatrix[3].xyz;s=o.x+o.z;vec3 r=normalize(cross(vec3(0.,1.,0.),cameraPosition-o));vec3 p=o+r*position.x*.95+vec3(0.,position.y*.82+.7,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
       fragmentShader: `varying vec2 q;varying float s;uniform float time;
         float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
         float fbm(vec2 p){return n(p)*.5+n(p*2.1+7.)*.28+n(p*4.3+3.)*.15+n(p*8.7)*.07;}
         void main(){float y=q.y*.5+.5,t=time*1.0+s;vec2 p=vec2(q.x*2.1,y*2.3-t*2.4);float bend=(fbm(p*.8+vec2(0.,t))-.5)*1.1*y;float x=q.x+bend;
-          float wide=mix(.62,.05,pow(y,.75))*smoothstep(-.02,.13,y);float f=fbm(vec2(x*3.2,y*2.6-t*2.9)+s);float k=smoothstep(0.,.55,(1.-abs(x)/max(wide,.01))*.75+(f-.52)*1.5*(.35+y));k*=smoothstep(1.,.55,y+(.5-f)*.5);
-          vec3 c=mix(vec3(1.2,.16,.01),vec3(3.6,1.35,.22),smoothstep(.15,.75,k));c=mix(c,vec3(5.,3.3,1.3),smoothstep(.72,1.,k)*(1.-y));gl_FragColor=vec4(c*k,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+          float wide=mix(.78,.04,pow(y,.7))*smoothstep(-.02,.16,y);float f=fbm(vec2(x*3.2,y*2.6-t*2.9)+s);float k=smoothstep(0.,.55,(1.-abs(x)/max(wide,.01))*.75+(f-.52)*2.3*(.35+y));k*=smoothstep(1.,.55,y+(.5-f)*.5);
+          vec3 c=mix(vec3(.7,.07,.004),vec3(1.7,.46,.05),smoothstep(.1,.7,k));c=mix(c,vec3(2.5,1.35,.36),smoothstep(.66,1.,k)*(1.-y)*(1.-y));gl_FragColor=vec4(c*k,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
     for (const f of fires) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flame); m.position.set(f.x, f.y, f.z); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); f.flame = m; }
   }
   trail(color, long) { const t = new Trail(color, long); this.trails.push(t); this.scene.add(t.mesh); return t; }
@@ -67,15 +68,15 @@ export class Effects {
     for (let i = 0; i < n; i++) { v.set(rnd(-1, 1), rnd(-0.6, 1.2), rnd(-1, 1)).normalize().multiplyScalar(rnd(1.2, 5.5) * power).addScaledVector(way, rnd(0.5, 3.5) * power); const h = Math.random(); this.hot.add(p, v, rnd(0.14, 0.55), rnd(0.0035, 0.009), 0.018, [6, 2.4 + h * 2.4, 0.6 + h * h * 2.5], 1, 9.8, 1.6); }
     this.hot.add(p, w.set(0, 0, 0), 0.09, 0.34 * power, 0, [3.4, 2.2, 1.1], 1, 0); this.flash.position.copy(p); this.flash.intensity = 16 * power;
   }
-  blood(p, way, n = 16, color = [0.055, 0.003, 0.003]) {
+  blood(p, way, n = 16, color = [0.022, 0.0012, 0.0012]) {
     for (let i = 0; i < n; i++) { v.set(rnd(-1, 1), rnd(-0.3, 1), rnd(-1, 1)).multiplyScalar(rnd(0.4, 1.5)).addScaledVector(way, rnd(0.6, 3.6)); this.solid.add(p, v, rnd(0.3, 0.75), rnd(0.006, 0.022), 0.02, color, 0.95, 9.8, 0.8); }
-    for (let i = 0; i < 5; i++) { v.set(rnd(-0.5, 0.5), rnd(0, 0.5), rnd(-0.5, 0.5)).addScaledVector(way, 0.5); this.solid.add(p, v, rnd(0.25, 0.5), rnd(0.05, 0.1), 0, color, 0.4, 1.5, 3); }
+    for (let i = 0; i < 5; i++) { v.set(rnd(-0.5, 0.5), rnd(0, 0.5), rnd(-0.5, 0.5)).addScaledVector(way, 0.5); this.solid.add(p, v, rnd(0.2, 0.4), rnd(0.025, 0.055), 0, color, 0.3, 1.5, 3); }
   }
   dust(p, n = 6, power = 1) { for (let i = 0; i < n; i++) { v.set(rnd(-1, 1), rnd(0.15, 0.6), rnd(-1, 1)).multiplyScalar(1.3 * power); w.copy(p).setY(p.y + 0.06); this.solid.add(w, v, rnd(0.6, 1.3), rnd(0.12, 0.26) * power, 0, [0.028, 0.026, 0.024], 0.24, -0.1, 2.4); } }
 
   update(dt, camera) {
     this.time.value += dt; this.flash.intensity *= Math.exp(-22 * dt); for (const t of this.trails) t.update(dt);
-    const near = this.fires.map(f => [Math.hypot(f.x - camera.position.x, f.z - camera.position.z), f]).sort((a, b) => a[0] - b[0]), t = this.time.value; this.fireNear = near[0]?.[0] ?? 999;
+    v.set(-0.9, 0.55, -1.15).applyQuaternion(camera.quaternion); this.lamp.position.copy(camera.position).add(v); const near = this.fires.map(f => [Math.hypot(f.x - camera.position.x, f.z - camera.position.z), f]).sort((a, b) => a[0] - b[0]), t = this.time.value; this.fireNear = near[0]?.[0] ?? 999;
     for (const [d, f] of near) f.flame.visible = d < 260;
     this.lights.forEach((l, i) => { const o = near[i]; if (!o || o[0] > 90) { l.intensity = 0; return; } l.position.set(o[1].x, o[1].y + 0.95, o[1].z); l.intensity = 34 * (0.8 + 0.13 * Math.sin(t * 11 + i * 3) + 0.1 * Math.sin(t * 23.7 + i) + 0.06 * Math.sin(t * 41)); });
     if (near[0] && near[0][0] < 45) { this.ember += dt * 13; while (this.ember > 1) { this.ember--; const f = near[0][1], a = rnd(0, 6.28), r = rnd(0, 0.35); w.set(f.x + Math.cos(a) * r, f.y + 0.5, f.z + Math.sin(a) * r); v.set(rnd(-0.35, 0.5), rnd(0.9, 2.2), rnd(-0.35, 0.35)); this.hot.add(w, v, rnd(0.8, 2.4), rnd(0.006, 0.013), 0.006, [5, 1.7, 0.3], 1, -0.25, 0.5); } }

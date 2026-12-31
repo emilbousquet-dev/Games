@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>They Learn</title>
+<meta name="claude:search" content="A first-person sword fighting game in a dark open world, played with mouse and keyboard. The mouse is the sword: slash, jab, block, parry, dodge and kick your way across a huge night plain full of ghouls, dead soldiers, red knights and horned brutes. Strong enemies learn how you fight. 3D dark fantasy action game, similar in mood to Dark Souls.">
+<meta name="viewport" content="width=device-width">
+<style>
+/*FONT*/
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#05070b;color:#d9d2c3;font:16px/1.5 "Cinzel",Georgia,serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh}
+#hud,#hud>*{position:fixed;pointer-events:none}
+#hud{inset:0}
+#hud.off>*:not(#black){opacity:0!important}
+#edge{inset:0;background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.62) 100%)}
+#red{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,rgba(130,6,4,.75) 100%)}
+#cut{inset:0;opacity:0}
+#black{inset:0;background:#000;opacity:0;display:grid;place-items:center;font-size:clamp(28px,5vw,56px);color:#8d1a12;text-align:center}
+#dot{left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(230,225,210,.65)}
+#warn{left:50%;top:50%;width:190px;height:190px;margin:-95px;overflow:visible}
+#warn path{fill:none;stroke-width:5;stroke-linecap:round;opacity:0}
+#me{left:32px;bottom:30px;width:min(330px,40vw)}
+.bar{height:11px;background:rgba(0,0,0,.6);border:1px solid rgba(196,164,104,.42);margin-top:7px;position:relative;overflow:hidden}
+.bar i,.bar b{position:absolute;inset:0;transform-origin:left;display:block}
+.bar b{background:#c9a25a;opacity:.55}
+#hp i{background:linear-gradient(#a3221a,#6d0f0b)}
+#st{height:8px;width:82%}#st i{background:linear-gradient(#8a8f58,#565b31)}
+#st.low i{background:#7a4a1f}
+#flasks{display:flex;gap:9px;margin-top:11px}
+#flasks svg{width:17px;height:24px}
+#foe{left:50%;top:74px;width:min(440px,60vw);transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .25s;text-shadow:0 1px 5px #000}
+#foe .bar{height:8px}#foe .bar i{background:linear-gradient(#a3221a,#6d0f0b)}
+#know{margin-top:6px;font-size:13px;color:#e08a4a;display:flex;align-items:center;justify-content:center;gap:9px}
+#know u{display:block;width:120px;height:4px;background:rgba(0,0,0,.6);text-decoration:none;position:relative}#know u i{position:absolute;inset:0;background:#ff7a2a;transform-origin:left}
+#way{left:50%;top:22px;width:min(520px,70vw);height:30px;transform:translateX(-50%);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+#way span{position:absolute;top:0;left:0;font-size:15px;color:#b9ae96;text-shadow:0 1px 3px #000;will-change:transform}
+#way svg{width:18px;height:20px}
+#word{left:0;right:0;top:71%;text-align:center;font-size:20px;opacity:0;text-shadow:0 2px 8px #000}
+#word.big{font-size:27px;color:#f0c274}
+#hint{left:50%;bottom:104px;transform:translateX(-50%);max-width:92vw;padding:9px 20px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.72) 14%,rgba(0,0,0,.72) 86%,transparent);text-align:center;opacity:0;transition:opacity .4s;font-size:18px}
+kbd{font:600 15px/1 "Cinzel",Georgia,serif;border:1px solid #a88d56;color:#f0dfb8;padding:3px 8px;margin:0 2px;background:rgba(40,30,16,.75);white-space:nowrap}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:4vh 7vw;overflow:auto;background:linear-gradient(90deg,rgba(3,4,7,.86),rgba(3,4,7,.62) 34%,transparent 66%)}
+#menu[hidden]{display:none}
+h1{font-size:clamp(44px,8.4vw,104px);font-weight:600;line-height:.98;margin:0 0 3vh;color:#e9dcc0;text-shadow:0 3px 26px rgba(0,0,0,.8)}
+button{font:600 20px/1 "Cinzel",Georgia,serif;color:#f1e3c4;background:#6b120d;border:1px solid #c08a4a;padding:16px 42px;cursor:pointer;min-height:44px}
+button:hover:enabled{background:#8d1a12}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f0c274;outline-offset:3px}button:disabled{background:#231512;color:#a3947a;border-color:#54452c;cursor:default}
+#menu dl{display:grid;grid-template-columns:max-content 1fr;gap:7px 16px;margin:3.4vh 0 2.4vh;max-width:480px;font-size:15px}dt{text-align:right}dd{margin:0;color:#c9bfa9}
+#set{display:flex;flex-wrap:wrap;gap:12px 26px;font-size:15px}#set label{display:flex;align-items:center;gap:10px}
+input[type=range]{width:120px;height:26px;accent-color:#a3221a}select{font:16px "Cinzel",Georgia,serif;background:#14100c;color:#e9dcc0;border:1px solid #8a7142;padding:7px 9px}
+#note{min-height:24px;margin-top:14px;color:#d79a6a;font-size:15px;max-width:480px}
+@media(max-height:640px){#menu dl{font-size:13px;gap:3px 14px;margin:14px 0}h1{font-size:48px;margin-bottom:12px}}
+</style>
+</head>
+<body>
+<div id="hud" class="off">
+  <div id="edge"></div><div id="red"></div><div id="cut"></div>
+  <div id="way"></div><div id="dot"></div>
+  <svg id="warn" viewBox="-95 -95 190 190"><path data-w="left" d="M-62 50A80 80 0 0 1-62-50"/><path data-w="right" d="M62-50A80 80 0 0 1 62 50"/><path data-w="up" d="M-50-62A80 80 0 0 1 50-62"/><path data-w="jab" d="M0-17L17 0 0 17-17 0Z"/></svg>
+  <div id="foe"><span id="name"></span><div class="bar"><b></b><i></i></div><div id="know">Knows you <u><i></i></u></div></div>
+  <div id="word"></div><div id="hint"></div>
+  <div id="me"><div class="bar" id="hp"><b></b><i></i></div><div class="bar" id="st"><i></i></div><div id="flasks"></div></div>
+  <div id="black"></div>
+</div>
+<div id="menu">
+  <h1>They<br>Learn</h1>
+  <div><button id="play" disabled>Loading</button></div>
+  <dl>
+    <dt><kbd data-k="KeyW">W</kbd><kbd data-k="KeyA">A</kbd><kbd data-k="KeyS">S</kbd><kbd data-k="KeyD">D</kbd></dt><dd>Walk, and <kbd>Shift</kbd> to run</dd>
+    <dt>Hold left click</dt><dd>Your mouse is the sword: swing it to slash</dd>
+    <dt>Quick click</dt><dd>Jab</dd>
+    <dt>Hold right click</dt><dd>Block. At the last moment it is a parry</dd>
+    <dt><kbd>Space</kbd> <kbd data-k="KeyF">F</kbd></dt><dd>Dodge, kick</dd>
+    <dt><kbd data-k="KeyR">R</kbd> <kbd data-k="KeyE">E</kbd></dt><dd>Drink to heal, rest at a fire</dd>
+  </dl>
+  <div id="set">
+    <label>Mouse speed <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+    <label>Sound <input id="vol" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+    <label>Brightness <input id="bright" type="range" min="0.6" max="2" step="0.05" value="1"></label>
+    <label>Graphics <select id="quality"><option value="auto">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  </div>
+  <div id="note" role="status"></div>
+</div>
+<!--GAME-->
+</body>
+</html>

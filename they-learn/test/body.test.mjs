@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { readFighters, makeFighter } from '../src/fighter.js';
 import { Cape } from '../src/cape.js';
-import { Holder, POSE, CLAW, strike } from '../src/poses.js';
+import { Holder, POSE, AXE, MAUL, CLAW, strike } from '../src/poses.js';
+import { arena, nobody } from './robot.mjs';
 
 const file = fs.readFileSync(new URL('../assets/fighters.bin', import.meta.url)), data = readFighters(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const material = new THREE.MeshBasicMaterial(), materials = new Proxy({ eyes: material }, { get: () => material });
@@ -48,4 +49,23 @@ test('holding a pose never twists his back more and more', () => {
   const { f, hold } = knight(), spine = f.find('spine_003'), at = []; f.mixer.clipAction(f.clips.Sword_Idle).play();
   for (let i = 0; i < 300; i++) { f.animate(1 / 60); hold.apply(POSE.right[0], 0, 1, 1 / 60); if (i % 100 === 99) at.push(spine.getWorldQuaternion(new THREE.Quaternion())); }
   assert.ok(at[0].angleTo(at[2]) < 0.15, `${at[0].angleTo(at[2])}`);
+});
+
+const SETS = { knight: [POSE, 'sword', 1, 'Sword_Idle', 1.04], soldier: [AXE, 'axe', 0, 'Sword_Idle', 1], brute: [MAUL, 'maul', 1, 'Idle_Loop', 1.38] };
+test('no elbow or wrist ever bends in a way a real arm can not', () => {
+  for (const [kind, [set, weapon, two, clip, size]] of Object.entries(SETS)) {
+    const f = makeFighter(data, kind, materials, { weapon, size }), hold = new Holder(f, set); f.mixer.clipAction(f.clips[clip]).play(); const list = [['rest', set.rest], ['carry', set.carry], ['stagger', set.stagger], ...Object.entries(set.guard).map(([k, p]) => ['guard ' + k, p])]; for (const m of ['right', 'left', 'up', 'jab']) for (let k = 0; k <= 1; k += 0.2) list.push([m + ' ' + k.toFixed(1), strike(m, k, set)]);
+    for (const [name, pose] of list) { for (let i = 0; i < 30; i++) { f.animate(1 / 60); hold.apply(pose, 0.7, 1, 1 / 60, { plant: 1, two }); }
+      for (const side of ['R', 'L']) { const a = hold.arm[side], [turn, bend, sideways] = a.wrist.map(x => Math.abs(x) * 57.3), elbow = a.bend * 57.3, msg = `${kind} ${name} ${side}: turn ${turn | 0} bend ${bend | 0} side ${sideways | 0} elbow ${elbow | 0}`; assert.ok(turn < 92 && bend < 60 && sideways < 45, msg); assert.ok(elbow > 15 && elbow < 150, msg); } }
+  }
+});
+test('arms move smoothly in a real fight, they never jump', () => {
+  const p = new THREE.Vector3(), chest = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (const kind of ['knight', 'soldier', 'brute', 'ghoul']) {
+    const g = arena([kind]), e = g.live[0], old = {}; let worst = 0, when = '', sum = 0, n = 0; g.player.hp = 1e9;
+    for (let i = 0; i < 60 * 14; i++) { nobody(g); g.tick(1 / 60, g.input); const quick = e.state === 'swing' || e.state === 'windup' || e.state === 'recover';
+      e.f.find('spine_003').getWorldQuaternion(q).invert(); chest.setFromMatrixPosition(e.f.find('spine_003').matrixWorld);
+      for (const s of ['R', 'L']) { p.setFromMatrixPosition(e.f.find('forearm_' + s).matrixWorld).sub(chest).applyQuaternion(q).divideScalar(e.cfg.size); if (old[s] && i > 30) { const d = p.distanceTo(old[s]) * 60; sum += d; n++; if (d > worst) { worst = d; when = `${s} ${e.state} ${e.move}`; } } old[s] = p.clone(); } }
+    console.log(`${kind}: fastest elbow ${worst.toFixed(1)} m/s (${when}), usually ${(sum / n).toFixed(2)} m/s`); assert.ok(worst < 9, `${kind} ${when}: elbow jumps with ${worst.toFixed(1)} m/s`);
+  }
 });

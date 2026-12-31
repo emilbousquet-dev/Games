@@ -37,6 +37,7 @@ export class Sound {
 
   // Wind, fire and danger keep playing. Only their volume changes.
   loop(name, volume, speed = 0.8) {
+    if (!Number.isFinite(volume)) return;
     (this.wanted ||= {})[name] = volume; const list = this.bank[name]; if (!list || !this.ctx) return;
     let l = this.loops[name];
     if (!l) {

@@ -8,6 +8,7 @@ import { Game } from '../src/game.js';
 const file = fs.readFileSync(new URL('../assets/fighters.bin', import.meta.url)), data = readFighters(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 const material = new THREE.MeshBasicMaterial(), one = new Proxy({ eyes: material }, { get: () => material }), materials = new Proxy({}, { get: () => one });
 export const flat = { height: () => 0, push() {}, fires: [{ x: 0, y: 0, z: 60 }], places: [] }, DT = 1 / 60;
+export { data, materials };
 
 export function arena(kinds, dist = 5) {
   const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 500), words = [], hud = new Proxy({}, { get: (_, k) => k === 'word' ? w => words.push(w) : () => {} });

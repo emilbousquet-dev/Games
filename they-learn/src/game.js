@@ -30,7 +30,7 @@ export function choosePacks(places, seed = 5) {
 export class Game {
   constructor({ data, materials, world, camera, scene, fx = nothing, sound = nothing, hud = nothing, view = null, spots = null, start = null }) {
     Object.assign(this, { data, materials, world, camera, scene, fx, sound, hud, view }); this.sword = new Sword({ length: view ? view.reach : 0.87 }); this.player = new Player(world, camera); this.spots = spots || choosePacks(world.places); this.pool = {}; this.live = []; this.freeze = 0; this.slow = 0; this.scan = 0; this.time = 0; this.kills = 0; this.strong = 0; this.danger = 0; this.lastAttack = 9; this.fade = 0; this.target = null; this.targetT = 9; this.reach = 1;
-    this.fire = world.fires?.[0] || { x: 0, z: 0 }; if (start != null && world.fires?.[start]) this.fire = world.fires[start]; this.wake(); this.trail = fx.trail ? fx.trail([0.42, 0.46, 0.55], 0.1) : null;
+    this.fire = world.fires?.[0] || { x: 0, z: 0 }; if (start != null && world.fires?.[start]) this.fire = world.fires[start]; this.wake(); this.trail = fx.trail ? fx.trail([0.13, 0.15, 0.19], 0.085) : null;
   }
   // Stand up next to the last fire.
   wake() { const f = this.fire, a = f.x || f.z ? Math.atan2(f.x, f.z) : 0, x = f.x + Math.sin(a) * 4.4 + 0.3, z = f.z + Math.cos(a) * 4.4; this.player.reset(x, z, Math.atan2(x - f.x, z - f.z)); this.sword.wasBlock = false; }

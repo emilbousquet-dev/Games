@@ -1,16 +1,16 @@
 // Enemies: how they walk, look for you, swing, block, stagger and die. Only the strong ones learn how you fight.
 import * as THREE from 'three';
 import { makeFighter } from './fighter.js';
-import { Holder, POSE, CLAW, strike, mix } from './poses.js';
+import { Holder, POSE, AXE, MAUL, CLAW, strike, mix } from './poses.js';
 import { Cape } from './cape.js';
 import { Style } from './learn.js';
 
 // near = the distance they like to hit from, reach = how far the hit goes, windup = how long you can see it coming.
 export const KINDS = {
-  ghoul: { name: 'Ghoul', hp: 42, size: 0.98, weapon: null, walk: 1.2, run: 4.9, near: 1.3, ring: 2.6, reach: 1.75, damage: 11, windup: [0.44, 0.62], swing: 0.3, rest: [0.5, 1.5], moves: ['left', 'right', 'up'], combo: 2, poise: 0, guard: 0, react: 0, learns: 0, sight: 24, radius: 0.32, sounds: ['ghoul', 'ghoulhit', 'ghouldie'], flesh: true, pitch: 1 },
-  soldier: { name: 'Dead soldier', hp: 74, size: 1, weapon: 'axe', walk: 1.1, run: 3.3, near: 1.5, ring: 2.7, reach: 2.0, damage: 17, windup: [0.52, 0.8], swing: 0.3, rest: [0.9, 2], moves: ['left', 'right', 'up'], combo: 1, poise: 0, guard: 0.32, react: 0.1, learns: 0, sight: 24, radius: 0.34, sounds: ['man', 'man', 'mandie'], flesh: true, pitch: 0.9 },
-  knight: { name: 'Red knight', hp: 185, size: 1.04, weapon: 'sword', walk: 1.25, run: 3.6, near: 1.75, ring: 2.8, reach: 2.35, damage: 23, windup: [0.46, 0.72], swing: 0.27, rest: [0.7, 1.7], moves: ['left', 'right', 'up', 'jab'], combo: 3, poise: 34, guard: 0.75, react: 0.2, learns: 1, sight: 27, radius: 0.36, sounds: ['man', 'man', 'mandie'], flesh: false, pitch: 0.72 },
-  brute: { name: 'Horned brute', hp: 330, size: 1.38, weapon: 'maul', walk: 1.2, run: 3.1, near: 2.2, ring: 3.6, reach: 3.1, damage: 38, windup: [0.85, 1.15], swing: 0.36, rest: [1, 2], moves: ['left', 'right', 'up', 'up'], combo: 2, poise: 70, guard: 0.3, react: 0.05, learns: 0.75, sight: 28, radius: 0.5, sounds: ['roar', 'man', 'roar'], flesh: false, pitch: 0.75 },
+  ghoul: { name: 'Ghoul', hp: 42, size: 0.98, weapon: null, walk: 1.2, run: 6.5, near: 1.3, ring: 2.6, reach: 1.75, damage: 11, windup: [0.44, 0.62], swing: 0.3, rest: [0.5, 1.5], moves: ['left', 'right', 'up'], combo: 2, poise: 0, guard: 0, react: 0, learns: 0, sight: 24, radius: 0.32, sounds: ['ghoul', 'ghoulhit', 'ghouldie'], flesh: true, pitch: 1 },
+  soldier: { name: 'Dead soldier', hp: 74, size: 1, weapon: 'axe', walk: 1.1, run: 3.9, near: 1.5, ring: 2.7, reach: 2.0, damage: 17, windup: [0.52, 0.8], swing: 0.3, rest: [0.9, 2], moves: ['left', 'right', 'up'], combo: 1, poise: 0, guard: 0.32, react: 0.1, learns: 0, sight: 24, radius: 0.34, sounds: ['man', 'man', 'mandie'], flesh: true, pitch: 0.9 },
+  knight: { name: 'Red knight', hp: 185, size: 1.04, weapon: 'sword', walk: 1.25, run: 4.7, near: 1.75, ring: 2.8, reach: 2.35, damage: 23, windup: [0.46, 0.72], swing: 0.27, rest: [0.7, 1.7], moves: ['left', 'right', 'up', 'jab'], combo: 3, poise: 34, guard: 0.75, react: 0.2, learns: 1, sight: 27, radius: 0.36, sounds: ['man', 'man', 'mandie'], flesh: false, pitch: 0.72 },
+  brute: { name: 'Horned brute', hp: 330, size: 1.38, weapon: 'maul', walk: 1.2, run: 4.1, near: 2.2, ring: 3.6, reach: 3.1, damage: 38, windup: [0.85, 1.15], swing: 0.36, rest: [1, 2], moves: ['left', 'right', 'up', 'up'], combo: 2, poise: 70, guard: 0.3, react: 0.05, learns: 0.75, sight: 28, radius: 0.5, sounds: ['roar', 'man', 'roar'], flesh: false, pitch: 0.75 },
 };
 export const FROM = { right: 'left', left: 'right', up: 'up', jab: 'jab' };   // his right side is on your left
 const HARD = { left: 0.75, right: 0.75, up: 0.34, jab: 0.3 };                // how wide each hit is, as an angle to each side
@@ -20,8 +20,8 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), UP = new THREE.Vector3(0
 export class Enemy {
   constructor(game, kind) {
     const c = this.cfg = KINDS[kind], mats = game.materials[kind]; this.kind = kind; this.game = game;
-    const f = this.f = makeFighter(game.data, kind, mats, { weapon: c.weapon, size: c.size }); this.claw = kind === 'ghoul'; this.set = this.claw ? CLAW : POSE; this.hold = new Holder(f, this.set); this.two = kind === 'soldier' ? 0 : 1;
-    this.cape = f.info.cape ? new Cape(f, mats.cloth) : null; this.trail = c.weapon && game.fx.trail ? game.fx.trail([0.2, 0.2, 0.23], 0.12) : null;
+    const f = this.f = makeFighter(game.data, kind, mats, { weapon: c.weapon, size: c.size }); this.claw = kind === 'ghoul'; this.set = { ghoul: CLAW, soldier: AXE, brute: MAUL }[kind] || POSE; this.hold = new Holder(f, this.set); this.two = kind === 'soldier' ? 0 : 1;
+    this.cape = f.info.cape ? new Cape(f, mats.cloth) : null; this.trail = c.weapon && game.fx.trail ? game.fx.trail([0.1, 0.1, 0.12], 0.1) : null;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.home = new THREE.Vector3(); this.goal = new THREE.Vector3(); this.yaw = 0; this.lean = 0; this.style = null;
     this.act = {}; for (const [k, n] of Object.entries({ idle: this.claw ? 'Crouch_Idle_Loop' : kind === 'brute' ? 'Idle_Loop' : 'Sword_Idle', walk: this.claw ? 'Crouch_Fwd_Loop' : 'Walk_Loop', jog: 'Jog_Fwd_Loop', run: 'Sprint_Loop', die: 'Death01' })) { const a = this.act[k] = f.mixer.clipAction(f.clips[n]); if (k === 'die') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     this.head = f.find('head'); this.hips = f.find('hips'); this.neck = f.find('neck'); this.knees = [f.find('shin_L'), f.find('shin_R')]; this.feet = [f.find('foot_L'), f.find('foot_R')];
@@ -32,7 +32,7 @@ export class Enemy {
   // Puts him somewhere in the world, fresh and healthy.
   place(spot) {
     const c = this.cfg; this.spot = spot; this.hp = this.max = c.hp; this.state = 'idle'; this.t = rnd(0, 2); this.home.set(spot.x, 0, spot.z); this.pos.set(spot.x, this.game.world.height(spot.x, spot.z), spot.z); this.vel.set(0, 0, 0); this.goal.copy(this.home); this.yaw = spot.yaw ?? rnd(0, 6.28);
-    this.wait = rnd(0.3, 1.2); this.guard = null; this.guardLeft = 0; this.wall = 1; this.poise = c.poise; this.flinch = 0; this.flinchSide = 0; this.combo = 0; this.anger = 0; this.weight = 1; this.fade = 0; this.steps = 0; this.sure = 0; this.voice = rnd(3, 9); this.side = Math.random() < 0.5 ? -1 : 1; this.body = 0; this.counter = false; this.move = null; this.k = 0; this.sunk = 0;
+    this.wait = rnd(0.3, 1.2); this.guard = null; this.guardLeft = 0; this.wall = 1; this.poise = c.poise; this.flinch = 0; this.flinchSide = 0; this.combo = 0; this.anger = 0; this.weight = 1; this.fade = 0; this.steps = 0; this.sure = 0; this.voice = rnd(3, 9); this.side = Math.random() < 0.5 ? -1 : 1; this.body = 0; this.gait = 0; this.counter = false; this.move = null; this.k = 0; this.sunk = 0;
     this.style = c.learns ? (spot.style ||= new Style(c.learns)) : null; if (this.cape) this.cape.fresh = true; for (const [k, a] of Object.entries(this.act)) { a.reset().play(); a.setEffectiveWeight(k === 'idle' ? 1 : 0); if (k === 'die') a.stop(); }
     this.f.setGlow(0.05); this.show(true); this.f.root.position.copy(this.pos); this.f.root.rotation.y = this.yaw; this.f.root.updateMatrixWorld(true); this.hold.plant = 0; for (const l of this.hold.legs) l.t = 1;
   }
@@ -50,7 +50,7 @@ export class Enemy {
     const toward = s => v.set(dx / dist * s, 0, dz / dist * s), home = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
     switch (this.state) {
       case 'idle': {
-        if (!p.dead && dist < c.sight && (off < 1.7 || dist < 7)) { this.notice(); break; }
+        if (!p.dead && dist < c.sight && (off < 1.7 || dist < (p.running ? 15 : 7))) { this.notice(); break; }
         const gx = this.goal.x - this.pos.x, gz = this.goal.z - this.pos.z, d = Math.hypot(gx, gz);
         if (d > 0.6) { v.set(gx / d * c.walk, 0, gz / d * c.walk); face = Math.atan2(gx, gz); turn = 2.5; } else if ((this.wait -= dt) < 0) { this.wait = rnd(2, 7); const a = rnd(0, 6.28), r = rnd(0, 7); this.goal.set(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r); }
         if (Math.hypot(this.vel.x, this.vel.z) < 0.15 && d > 0.6 && this.t > 9) { this.goal.copy(this.pos); this.t = 0; }
@@ -59,9 +59,9 @@ export class Enemy {
       case 'notice': face = want; gaze = 1; pose = this.set.rest; if (this.t > (this.claw ? 0.35 : 0.7)) this.go('hunt'); break;
       case 'return': { const gx = this.home.x - this.pos.x, gz = this.home.z - this.pos.z, d = Math.hypot(gx, gz) || 1; v.set(gx / d * c.run * 0.6, 0, gz / d * c.run * 0.6); face = Math.atan2(gx, gz); this.hp = Math.min(this.max, this.hp + dt * 12); if (d < 2) { this.goal.copy(this.home); this.go('idle'); } else if (!p.dead && dist < 12) this.go('hunt'); break; }
       case 'hunt':
-        face = want; gaze = 1; pose = dist < 9 ? this.set.rest : this.set.carry; toward(dist < c.ring + 2.5 ? c.run * 0.7 : c.run); if (p.dead || (dist > 34 && home > 30) || home > 75) this.go('return'); if (dist < c.ring) { this.go('fight'); this.wait = rnd(0.1, 0.7); } break;
+        face = want; gaze = 1; pose = dist < 9 ? this.set.rest : this.set.carry; toward(dist < c.ring + 1 && !p.running ? c.run * 0.7 : c.run); if (p.dead || (dist > 34 && home > 30) || home > 75) this.go('return'); if (dist < c.ring) { this.go('fight'); this.wait = rnd(0.1, 0.7); } break;
       case 'fight': {
-        face = want; gaze = 1; turn = 8; pose = this.guard && !this.claw ? POSE.guard[this.guard] : this.set.rest; speed = 14; if (p.dead) { this.go('return'); break; } if (dist > c.ring + 2) { this.go('hunt'); this.guard = null; break; }
+        face = want; gaze = 1; turn = 8; pose = this.guard && !this.claw ? this.set.guard[this.guard] : this.set.rest; speed = 14; if (p.dead) { this.go('return'); break; } if (dist > c.ring + 2) { this.go('hunt'); this.guard = null; break; }
         // Walk around you, keep the right distance.
         if (Math.random() < dt * 0.35) this.side *= -1; const back = clamp((dist - c.ring) * 1.8, -1.5, 1.5), strafe = this.side * (this.claw ? 1.5 : 0.75) * Math.min(1, this.t * 2); v.set(dx / dist * back - dz / dist * strafe, 0, dz / dist * back + dx / dist * strafe);
         this.think(dt, know); this.wait -= dt * (1 + know * 0.7); if (this.wait <= 0 && g.mayAttack(this)) this.attack(); break;
@@ -88,7 +88,7 @@ export class Enemy {
     for (const o of near) if (o !== this && o.alive) { const ax = this.pos.x - o.pos.x, az = this.pos.z - o.pos.z, d = Math.hypot(ax, az), m = (this.cfg.radius + o.cfg.radius) * 1.7; if (d < m && d > 0.01) { v.x += ax / d * (m - d) * 5; v.z += az / d * (m - d) * 5; } }
     this.vel.x = ease(this.vel.x, v.x, 9, dt); this.vel.z = ease(this.vel.z, v.z, 9, dt); const px = this.pos.x, pz = this.pos.z; this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; const gap = c.radius + 0.42; if (dist < gap && !p.dead) { this.pos.x -= dx / (dist || 1) * (gap - dist); this.pos.z -= dz / (dist || 1) * (gap - dist); }
     g.world.push(this.pos, c.radius); this.pos.y = g.world.height(this.pos.x, this.pos.z); this.yaw = wrap(this.yaw + clamp(wrap(face - this.yaw), -turn * dt, turn * dt) * (turn > 6 ? 1 : 0.9));
-    this.pushed(dt); const real = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-4); this.walk(dt, real, plant); this.bodyPose(dt, pose, speed, plant && real < 0.5, gaze);
+    this.pushed(dt); const real = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-4); this.firm = this.state === 'swing' || this.state === 'recover' || this.state === 'stagger'; this.walk(dt, real); this.bodyPose(dt, pose, speed, this.firm || plant && real < 0.5, gaze); // a hit comes from firm feet
     if ((this.voice -= dt) < 0 && dist < 40) { this.voice = rnd(5, 13); if (this.claw || this.kind === 'brute') this.say(0, { volume: 0.4 }); }
   }
   leap(s, yaw = this.yaw) { this.shove = new THREE.Vector3(Math.sin(yaw) * s, 0, Math.cos(yaw) * s); }
@@ -96,7 +96,7 @@ export class Enemy {
 
   // Legs: mixes standing, walking, jogging and running, and turns the hips toward where he goes.
   walk(dt, real) {
-    const s = this.cfg.size, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = this.vel.x * fx + this.vel.z * fz, beside = this.vel.x * fz - this.vel.z * fx, moving = Math.min(real, Math.hypot(this.vel.x, this.vel.z)) / s, back = ahead < -0.1 ? -1 : 1;
+    const s = this.cfg.size, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ahead = this.vel.x * fx + this.vel.z * fz, beside = this.vel.x * fz - this.vel.z * fx, moving = this.gait = ease(this.gait, this.firm ? 0 : Math.min(real, Math.hypot(this.vel.x, this.vel.z)) / s, this.firm ? 16 : 11, dt), back = ahead < -0.1 ? -1 : 1;
     this.body = ease(this.body, moving > 0.25 ? clamp(Math.atan2(beside * back, Math.abs(ahead)), -0.95, 0.95) : 0, 7, dt);
     const idle = clamp(1 - moving / 0.45, 0, 1), run = clamp((moving - 3.6) / 1.4, 0, 1) * (1 - idle), jog = clamp((moving - 1.5) / 1, 0, 1) * (1 - run) * (1 - idle), walk = Math.max(0, 1 - idle - run - jog);
     for (const [k, x, base] of [['idle', idle, 0], ['walk', walk, this.claw ? 1.15 : 1.3], ['jog', jog, 3.1], ['run', run, 5.8]]) { const a = this.act[k]; a.setEffectiveWeight(x); a.setEffectiveTimeScale(base ? back * clamp(moving / base, 0.35, 1.7) : 1); }

@@ -52,7 +52,7 @@ function steelSurface({ size = 1024, seed = 3, rust = 0.5, scratches = 420, poli
 
 // Every material gets old in the same way: metal is rubbed bright on the edges, gaps are dark and dirty, boots are muddy.
 // wear = (how close to an edge, how much light gets in, how sharp the ridge is, height above the ground)
-function aged(m, { tint = null, paint = null, metal = true, mud = 0.8 } = {}) {
+function aged(m, { tint = null, paint = null, metal = true, mud = 0.8, lining = false } = {}) {
   const col = c => new THREE.Color(...c);
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uTint: { value: col(tint || [1, 1, 1]) }, uPaint: { value: col(paint || [0, 0, 0]) } });
@@ -64,13 +64,13 @@ function aged(m, { tint = null, paint = null, metal = true, mud = 0.8 } = {}) {
         ${paint ? 'bare=smoothstep(.6,.7,rub*.62+spot*.52); float lum=dot(diffuseColor.rgb,vec3(.6)); diffuseColor.rgb=mix(uPaint*(.45+lum*1.3),diffuseColor.rgb*1.25,bare);' : ''}
         ${metal ? 'diffuseColor.rgb*=.78+.75*rub*rub;' : ''}
         diffuseColor.rgb*=mix(vec3(.24,.20,.16),vec3(1.),sky);
-        float muddy=smoothstep(.27,.03,vWear.w+(spot-.5)*.2)*${mud.toFixed(2)}; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.030,.021),muddy);`)
+        float muddy=smoothstep(.27,.03,vWear.w+(spot-.5)*.2)*${mud.toFixed(2)}; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.030,.021),muddy);${lining ? ' if(gl_FrontFacing) diffuseColor.rgb=vec3(.012,.010,.011)*(.6+spot);' : ''}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${paint ? 'roughnessFactor=mix(roughnessFactor*.75+.2,roughnessFactor,bare); metalnessFactor=mix(.35,metalnessFactor,bare);' : ''}
         ${metal ? 'roughnessFactor=clamp(roughnessFactor-.12*rub+.25*(1.-sky),.08,1.);' : ''} roughnessFactor=mix(roughnessFactor,.95,muddy); metalnessFactor*=1.-muddy;`)
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=sky; reflectedLight.indirectSpecular*=sky*sky; reflectedLight.directDiffuse*=mix(.4,1.,sky); reflectedLight.directSpecular*=mix(.2,1.,sky);`);
   };
-  m.customProgramCacheKey = () => `aged${!!paint}${metal}${mud}`; return m;
+  m.customProgramCacheKey = () => `aged${!!paint}${metal}${mud}${lining}`; return m;
 }
 
 let shared;
@@ -99,8 +99,8 @@ export function armorMaterials({ paint = [0.105, 0.0065, 0.006], steel = [0.72, 
   const t = textures(), iron = rusty ? t.rusty : t.steel, tiled = (s, repeat) => { const o = {}; for (const k of ['map', 'normalMap', 'orm']) { const c = o[k] = s[k].clone(); c.repeat.set(repeat, repeat); c.needsUpdate = true; } return o; };
   const make = (s, repeat, o, extra = {}) => { const q = tiled(s, repeat); return aged(new THREE.MeshStandardMaterial({ map: q.map, normalMap: q.normalMap, roughnessMap: q.orm, metalnessMap: q.orm, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMapIntensity: o.metal === false ? 1.1 : 1.7, ...extra }), o); };
   return {
-    steel: make(iron, 2.2, { tint: steel }), paint: make(t.steel, 2.2, { tint: [0.95, 0.93, 0.95], paint }), gold: make(t.gold, 4, { tint: gold }), blade: make(rusty ? t.rusty : t.blade, 2, { tint: blade, mud: 0 }),
-    mail: make(t.mail, 36, { tint: [0.9, 0.9, 0.95] }), leather: make(t.leather, 5, { metal: false }), cloth: make(t.cloth, 2, { tint: cloth, metal: false }), wool: make(t.cloth, 5, { tint: wool, metal: false }),
+    steel: make(iron, 2.2, { tint: steel }), paint: make(t.steel, 2.2, { tint: [0.95, 0.93, 0.95], paint }), gold: make(t.gold, 4, { tint: gold }), blade: make(rusty ? t.rusty : t.blade, 2, { tint: blade, mud: 0 }, { envMapIntensity: 4.5, metalness: 0.6 }),
+    mail: make(t.mail, 36, { tint: [0.9, 0.9, 0.95] }), leather: make(t.leather, 5, { metal: false }), cloth: make(t.cloth, 2, { tint: cloth, metal: false, lining: true }), wool: make(t.cloth, 5, { tint: wool, metal: false }),
     skin: make(t.skin, 1.3, { tint: skin, metal: false, mud: 0.6 }), bone: make(t.bone, 3, { metal: false }), fur: make(t.fur, 1, { metal: false }), wood: make(t.wood, 4, { metal: false, mud: 0 }),
     dark: new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), eyes: new THREE.MeshBasicMaterial({ color: new THREE.Color(eyes).multiplyScalar(4) }),
   };

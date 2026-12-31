@@ -103,7 +103,8 @@ export function tube(points, radii, sides, rough = 0) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
 }
 
-export function deadTree(seed) {
+// simple = the same tree with fewer triangles, for far away.
+export function deadTree(seed, simple = false) {
   const r = random(seed), parts = [], turn = new THREE.Vector3();
   const grow = (from, dir, length, radius, depth) => {
     const steps = depth === 0 ? 9 : 5, pts = [from.clone()], rad = [radius * (depth ? 1 : 1.5)], d = dir.clone(), p = from.clone();
@@ -112,7 +113,7 @@ export function deadTree(seed) {
       pts.push(p.clone()); rad.push(radius * (1 - i / steps * (depth === 4 ? 0.92 : 0.45)) * (i === 1 && !depth ? 1.1 : 1));
       if (depth < 4 && i > (depth ? 1 : 3) && r() < (depth ? 0.75 : 0.95)) { const a = r() * 6.28, side = new THREE.Vector3(Math.cos(a), 0.25 + r() * 0.5, Math.sin(a)); grow(p, d.clone().lerp(side, 0.55 + r() * 0.25).normalize(), length * (0.45 + r() * 0.25), rad.at(-1) * (0.5 + r() * 0.2), depth + 1); }
     }
-    parts.push(tube(pts, rad, [11, 7, 5, 4, 3][depth], depth < 2 ? 0.5 : 0));
+    const keep = l => simple && depth ? l.filter((_, i) => i === 0 || i === l.length - 1 || depth < 4 && i === l.length >> 1) : l; parts.push(tube(keep(pts), keep(rad), (simple ? [6, 4, 3, 3, 3] : [11, 7, 5, 4, 3])[depth], depth < 2 && !simple ? 0.5 : 0));
   };
   grow(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, 1, 0), 4.6 + r() * 1.6, 0.27 + r() * 0.08, 0);
   return mergeGeometries(parts);
