@@ -2,17 +2,17 @@
 import * as THREE from 'three';
 import { random } from './textures.js';
 
-const COLS = 11, ROWS = 16, LONG = 1.16, STEP = 1 / 90;
+const COLS = 13, ROWS = 17, LONG = 1.16, STEP = 1 / 90;
 const v = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Cape {
-  constructor(fighter, data, material, size = 1) {
-    this.f = fighter; this.size = size; const chest = fighter.find('spine_003'), rnd = random(77);
+  constructor(fighter, material) {
+    const size = fighter.size, data = fighter.info; this.f = fighter; this.size = size; const chest = fighter.find('spine_003'), rnd = random(77);
     fighter.root.updateMatrixWorld(true);
     const inside = chest.matrixWorld.clone().invert().multiply(fighter.root.matrixWorld);
     this.pins = data.cape.map(p => new THREE.Vector3(...p).applyMatrix4(inside)); this.chest = chest;
     this.pos = new Float32Array(COLS * ROWS * 3); this.old = new Float32Array(COLS * ROWS * 3); this.links = []; this.time = rnd() * 9; this.rest = 0;
-    const wide = data.cape[0][0] - data.cape.at(-1)[0], w = r => Math.abs(wide) / (COLS - 1) * (1 + r / (ROWS - 1) * 1.15) * size, d = LONG / (ROWS - 1) * size, at = (r, k) => r * COLS + k;
+    const wide = data.cape[0][0] - data.cape.at(-1)[0], w = r => Math.abs(wide) / (COLS - 1) * (1.06 + r / (ROWS - 1) * 0.95) * size, d = LONG / (ROWS - 1) * size, at = (r, k) => r * COLS + k;
     for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
       if (k + 1 < COLS && r) this.links.push([at(r, k), at(r, k + 1), w(r), 1]);
       if (r + 1 < ROWS) { this.links.push([at(r, k), at(r + 1, k), d, 1]); if (k + 1 < COLS) { const s = Math.hypot(w(r + 0.5), d); this.links.push([at(r, k), at(r + 1, k + 1), s, 0.35], [at(r, k + 1), at(r + 1, k), s, 0.35]); } }
@@ -23,12 +23,12 @@ export class Cape {
     for (const s of ['L', 'R']) this.body.push({ a: b('thigh_' + s), b: b('shin_' + s), r: 0.118 * size }, { a: b('shin_' + s), b: b('foot_' + s), r: 0.095 * size }, { a: b('foot_' + s), b: b('foot_' + s), r: 0.12 * size, heel: true });
     for (const o of this.body) { o.p = new THREE.Vector3(); o.q = new THREE.Vector3(); o.n = new THREE.Vector3(); }
     this.hips = b('hips'); this.back = [this.chest, this.hips].map(o => new THREE.Vector3(0, 0, -1).applyQuaternion(o.getWorldQuaternion(q).invert()).applyQuaternion(fighter.root.quaternion));
-    const g = new THREE.BufferGeometry(), index = [], uv = [], color = [];
+    const g = new THREE.BufferGeometry(), index = [], uv = [], wear = [];
     for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
-      uv.push(k / (COLS - 1) * 0.7, r / (ROWS - 1) * 1.2); const dirt = 1 - 0.45 * (r / (ROWS - 1)) ** 3; color.push(dirt, dirt, dirt);
+      uv.push(k / (COLS - 1) * 0.7, r / (ROWS - 1) * 1.2); wear.push(0, 1 - 0.25 * Math.sin(k * 1.9) ** 2, 0, 0.42 * (1 - r / (ROWS - 1)) + 0.02);
       if (r + 1 < ROWS && k + 1 < COLS && !(r > ROWS - 5 && rnd() < (r - ROWS + 5) * 0.13)) { const i = at(r, k); index.push(i, i + COLS, i + 1, i + 1, i + COLS, i + COLS + 1); } // the bottom is torn
     }
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.pos.length), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setIndex(index);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.pos.length), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('wear', new THREE.Float32BufferAttribute(wear, 4)); g.setIndex(index);
     this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true; this.fresh = true;
   }
 
@@ -50,7 +50,7 @@ export class Cape {
 
   update(dt, ground = 0, wind = 1) {
     this.f.root.updateMatrixWorld(true); this.look(); const { pos, old } = this, standing = this.body[0].flat > 0.5 && this.body[0].p.y - ground > 0.7 * this.size;
-    const start = this.pin(5).clone(); if (!this.fresh && Math.hypot(start.x - pos[15], start.z - pos[17]) > 1.2) this.fresh = true;
+    const mid = COLS >> 1, start = this.pin(mid).clone(); if (!this.fresh && Math.hypot(start.x - pos[mid * 3], start.z - pos[mid * 3 + 2]) > 1.2) this.fresh = true;
     if (this.fresh) { const n = this.body[0].n; for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) { this.pin(k); const i = (r * COLS + k) * 3, d = r / (ROWS - 1) * this.size; pos[i] = old[i] = v.x + n.x * d * 0.25; pos[i + 1] = old[i + 1] = v.y - d * LONG; pos[i + 2] = old[i + 2] = v.z + n.z * d * 0.25; } this.fresh = false; }
     this.rest = Math.min(this.rest + dt, STEP * 5);
     while (this.rest >= STEP) { this.rest -= STEP; this.step(ground, wind, standing); }
