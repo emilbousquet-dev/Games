@@ -1,0 +1,47 @@
+// ============================================================
+//  SKY DROP: SOUNDS (made with math, no sound files!)
+// ============================================================
+SD.Sound = (function () {
+  let ctx, out, wind, windF, rumble, motor, muted = false, noise;
+  function start() {
+    if (ctx) { ctx.resume(); return; }
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    out = ctx.createGain(); out.gain.value = muted ? 0 : 0.7; out.connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const loop = (type, freq, q) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(out); s.start(); return { f, g }; };
+    const a = loop('bandpass', 400, 0.7), b = loop('lowpass', 130, 0.5); wind = a.g; windF = a.f; rumble = b.g;
+    const o = ctx.createOscillator(); motor = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = 72; motor.gain.value = 0; const lf = ctx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 260; o.connect(lf); lf.connect(motor); motor.connect(out); o.start();
+  }
+  function tone(f, t, len, type, vol, slideTo) {
+    if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), n = ctx.currentTime + t;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, n); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, n + len);
+    g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(vol || 0.2, n + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, n + len);
+    o.connect(g); g.connect(out); o.start(n); o.stop(n + len + 0.05);
+  }
+  function puff(freq, len, vol, slideTo) {
+    if (!ctx) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), n = ctx.currentTime;
+    s.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, n); f.frequency.exponentialRampToValueAtTime(slideTo || 80, n + len);
+    g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(0.0001, n + len); s.connect(f); f.connect(g); g.connect(out); s.start(n); s.stop(n + len);
+  }
+  const NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];   // each ring in a row sounds higher
+  return {
+    start,
+    // the faster you go, the louder and higher the wind
+    air(speed, state, paused) {
+      if (!ctx) return; const n = ctx.currentTime, k = paused ? 0 : Math.min(1, speed / 100), set = (p, v) => p.setTargetAtTime(v, n, 0.08);
+      set(wind.gain, k * k * 0.75 + (k ? 0.015 : 0)); set(windF.frequency, 250 + k * k * 1900); set(rumble.gain, state === 'drop' ? k * k * 0.9 : 0); set(motor.gain, state === 'plane' && !paused ? 0.13 : 0);
+    },
+    ring(chain, perfect) { const f = NOTES[Math.min(chain, NOTES.length - 1)]; tone(f, 0, 0.35, 'triangle', 0.3); tone(f * 1.5, 0.05, 0.35, 'sine', 0.18); if (perfect) tone(f * 2, 0.1, 0.5, 'sine', 0.2); },
+    miss() { tone(220, 0, 0.18, 'triangle', 0.14, 160); },
+    jump() { puff(1800, 0.7, 0.5, 200); },
+    open() { puff(2600, 0.5, 0.9, 120); tone(130, 0.04, 0.4, 'sine', 0.5, 45); },
+    splat() { puff(900, 0.35, 1, 70); tone(190, 0, 0.35, 'square', 0.12, 50); },
+    splash() { puff(4200, 0.9, 0.8, 300); },
+    boing() { tone(180, 0, 0.45, 'sine', 0.4, 620); },
+    boom() { puff(700, 1.2, 1, 40); tone(90, 0, 0.9, 'sine', 0.6, 300); },
+    warn() { tone(880, 0, 0.1, 'square', 0.1); tone(880, 0.15, 0.1, 'square', 0.1); },
+    hop() { tone(300, 0, 0.12, 'sine', 0.15, 480); },
+    land(good) { puff(500, 0.2, 0.4, 90); if (good) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12 + i * 0.1, 0.4, 'triangle', 0.25)); },
+    toggle() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.7; return muted; },
+  };
+})();

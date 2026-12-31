@@ -2,6 +2,7 @@
 
 > 🆕 **NEW: [SKY DROP](sky-drop/README.md)** 🪂: a 3D open world skydiving game!
 > Jump out of a plane, dive through rings and land on the target, even on the **Eiffel Tower**! Open `sky-drop/index.html` to play.
+> 💾 The version with the simple low poly graphics is saved in [`sky-drop-low-poly`](sky-drop-low-poly/README.md).
 >
 > **Also: [MY LIFE](my-life/README.md)** 👶➡️🧓: a 3D life simulator!
 > Live a whole life from baby to old-timer by making choices. Be 😇 good, 😈 evil or 🤡 funny. Open `my-life/index.html` to play.
