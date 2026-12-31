@@ -3,7 +3,8 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.3: now with ALL of PARIS!** 🗼 The graphics are simple shapes on purpose: first we make it FUN, then we make it pretty.
+> **Test version 0.4: PARIS IN HD!** 📸 Real photos from the air, detailed walls, sun, shadows, clouds and shiny water.
+> The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
 
 ## How to play
 
@@ -73,6 +74,8 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 |---|---|
 | `index.html` | the page, the menu and everything on the screen |
 | `js/settings.js` | the numbers and the 11 jumps (edit me!) |
+| `js/hd.js` | the sun, shadows, sky, haze, water and leaves |
+| `js/photos/` | the photos of Paris from the air, and the picture of the walls |
 | `js/world.js` | the island, the town, the rings and the targets |
 | `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
 | `js/paris-map.js` | the real map of Paris, as numbers |
@@ -80,11 +83,14 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/player.js` | the skydiver: how you fall, fly and land |
 | `js/sound.js` | the sounds (made with math, no sound files!) |
 | `js/game.js` | keys, camera, points and the main loop |
+| `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
 | `tools/make-paris.py` | the program that made the two Paris files (you don't need it to play) |
 
 ## Thank you to
 
 - **Map of Paris**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
   `js/paris-map.js` is under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Photos of Paris from the air**: BD ORTHO 2021, © [IGN](https://geoservices.ign.fr/bdortho), French Open Licence ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)). We changed the colors and cut them in pieces.
+- **Grass, gravel and asphalt**: [Poly Haven](https://polyhaven.com), CC0 (free for everyone).
 - **Eiffel Tower, Arc de Triomphe and Notre-Dame models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
 - **[three.js](https://threejs.org)**: the 3D library, MIT License.

@@ -262,14 +262,12 @@ SD.World = (function () {
 
   function buildIsland() {
     makeLand(); makePlaces(); makeNature();
-    cur.sea = add(new THREE.CircleGeometry(9000, 48), '#2b9fe0', 0, 0, 0); cur.sea.rotation.x = -Math.PI / 2;
+    cur.sea = add(new THREE.CircleGeometry(9000, 48), SD.HD.water('#0f5d74'), 0, 0, 0); cur.sea.rotation.x = -Math.PI / 2;
     Object.assign(cur, { floor: islandFloor, bump: archBump, lava: lavaAt, drawMap: drawIsland });
   }
-  function init(s) {
+  function init(s, renderer) {
     root = s;
-    root.background = new THREE.Color('#8fd0ff'); root.fog = new THREE.Fog('#8fd0ff', 1800, 7500);
-    root.add(new THREE.HemisphereLight('#ffffff', '#a8b890', 2.1));
-    const sun = new THREE.DirectionalLight('#fff4d6', 2.2); sun.position.set(0.6, 1, 0.35); root.add(sun);
+    SD.HD.build(root, renderer);                        // the sun, the sky and the haze
     const build = (id, f) => { cur = maps[id] = newMap(id); cur.group.visible = false; root.add(cur.group); f(); sortColliders(cur); };
     build('island', buildIsland);
     build('paris', () => SD.buildParis({ map: cur, U, rnd, add, mat, box, poly, target, addSolid: (m, c) => { cur = m; addSolid(m, c); } }));

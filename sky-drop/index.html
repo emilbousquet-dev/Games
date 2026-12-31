@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Sky Drop</title>
-<meta name="claude:search" content="Sky Drop is a 3D open world skydiving game. You jump out of a plane, dive through gold rings in a very fast free drop, open a parachute and steer through pink rings to land on a target. Fly over the whole real city of Paris, from the Eiffel Tower to Notre-Dame, or over an island with 8 jumps. Simple bright shapes, stars to earn, keyboard or touch. Similar to parachute jumps in Pilotwings.">
+<meta name="claude:search" content="Sky Drop is a 3D open world skydiving game. You jump out of a plane, dive through gold rings in a very fast free drop, open a parachute and steer through pink rings to land on a target. Fly over the whole real city of Paris, from the Eiffel Tower to Notre-Dame, or over an island with 8 jumps. Real aerial photos, sun and shadows, stars to earn, keyboard or touch. Similar to parachute jumps in Pilotwings.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap" rel="stylesheet">
 <style>
@@ -106,6 +106,7 @@
   <p class="padkeys"><b id="padLine">Controller: plug it in and press any button on it.</b><br><kbd>Left stick</kbd>move &nbsp; <kbd>A</kbd>jump and parachute &nbsp; <kbd>RT</kbd>dive &nbsp; <kbd>Y</kbd>again &nbsp; <kbd>X</kbd>next &nbsp; <kbd>Start</kbd>menu</p>
   <details><summary>Credits</summary>
     <p>Map of Paris: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps Foundation</a>, under the Open Database License (ODbL).</p>
+    <p>Photos of Paris from the air: BD ORTHO 2021, © <a href="https://geoservices.ign.fr/bdortho">IGN</a>, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte 2.0</a>, with changed colors. Ground textures: <a href="https://polyhaven.com">Poly Haven</a>, CC0.</p>
     <p>Eiffel Tower, Arc de Triomphe and Notre-Dame models: © 2026 <a href="https://github.com/AlbertAZ1992/every-landmark">EveryLandmark contributors</a>, MIT License.</p>
     <p>3D library: <a href="https://threejs.org">three.js</a>, MIT License.</p>
   </details>
@@ -113,9 +114,11 @@
 
 <script src="../lib/three.min.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/hd.js"></script>
 <script src="js/world.js"></script>
 <script src="js/paris-map.js"></script>
 <script src="js/landmarks.js"></script>
+<script src="js/photos/list.js"></script>
 <script src="js/paris.js"></script>
 <script src="js/player.js"></script>
 <script src="js/sound.js"></script>

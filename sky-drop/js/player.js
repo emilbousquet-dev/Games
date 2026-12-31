@@ -11,29 +11,46 @@ SD.Player = (function () {
   const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
   const fwd = () => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
-  // ---------- models: just boxes and balls ----------
+  // ---------- models ----------
+  // cloth has a very fine pattern, helmets and glass are shiny
+  const cloth = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const v = 205 + ((x + y) % 4 < 2 ? 26 : 0) + Math.random() * 22; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t; })();
+  const suit = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82, map: cloth }), gloss = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r || 0.25, metalness: 0.05 });
   function build(scene) {
     rig = new THREE.Group(); rig.rotation.order = 'YZX'; scene.add(rig);
     body = new THREE.Group(); rig.add(body);
-    const box = (w, h, d, c, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); (parent || body).add(m); return m; };
-    box(0.8, 1.0, 0.45, '#ff6a00', 0, 0.15, 0);                 // body
-    box(0.62, 0.8, 0.32, '#22314f', 0, 0.2, -0.36);              // backpack
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), mat('#ffffff')); head.position.y = 0.98; body.add(head);
-    box(0.52, 0.2, 0.2, '#1b2a45', 0, 1.0, 0.26);                // goggles
-    const limb = (x, y, len, c, tip) => { const g = new THREE.Group(); g.position.set(x, y, 0); body.add(g); box(0.24, len, 0.26, c, 0, -len / 2, 0, g); box(0.27, 0.2, 0.34, tip, 0, -len, 0.04, g); return g; };
-    parts = { aL: limb(0.5, 0.58, 0.8, '#ff6a00', '#22314f'), aR: limb(-0.5, 0.58, 0.8, '#ff6a00', '#22314f'), lL: limb(0.22, -0.32, 0.9, '#22314f', '#ffffff'), lR: limb(-0.22, -0.32, 0.9, '#22314f', '#ffffff') };
+    const put = (geo, m, x, y, z, parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); (parent || body).add(o); return o; };
+    const box = (w, h, d, c, x, y, z, parent) => put(new THREE.BoxGeometry(w, h, d), typeof c === 'string' ? mat(c) : c, x, y, z, parent);
+    const pill = (r, len, m, x, y, z, parent, sx, sz) => { const o = put(new THREE.CapsuleGeometry(r, len, 8, 20), m, x, y, z, parent); o.scale.set(sx || 1, 1, sz || 1); return o; };
+    // a box with round edges
+    const soft = (w, h, d, m, x, y, z, parent, r = 0.09) => { const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.absarc(a, b, r, 0, 1.571); s.absarc(-a, b, r, 1.571, 3.142); s.absarc(-a, -b, r, 3.142, 4.712); s.absarc(a, -b, r, 4.712, 6.283); const g = new THREE.ExtrudeGeometry(s, { depth: d - r, bevelSize: r * 0.5, bevelThickness: r * 0.5, bevelSegments: 4, curveSegments: 6 }); g.translate(0, 0, -(d - r) / 2); return put(g, m, x, y, z, parent); };
+    const orange = suit('#ff6a10'), navy = suit('#1f2c4a'), black = suit('#20242c'), white = gloss('#f4f5f7'), strap = suit('#14181f');
+    // body: chest, belly, shoulders, collar and the colored stripes of the suit
+    pill(0.33, 0.42, orange, 0, 0.2, 0, body, 1.16, 0.74); pill(0.29, 0.16, navy, 0, -0.16, 0, body, 1.18, 0.78); for (const q of [-1, 1]) { put(new THREE.SphereGeometry(0.17, 16, 12), orange, q * 0.4, 0.5, 0); const st = soft(0.075, 0.95, 0.05, strap, q * 0.19, 0.24, 0.25, body, 0.02); st.rotation.x = -0.05; }
+    soft(0.5, 0.07, 0.05, strap, 0, 0.36, 0.28, body, 0.02); soft(0.12, 0.1, 0.05, gloss('#c8ced6', 0.3), 0, 0.36, 0.31, body, 0.02); put(new THREE.CylinderGeometry(0.15, 0.19, 0.16, 18), black, 0, 0.68, 0);
+    // backpack with the parachute inside
+    soft(0.58, 0.82, 0.28, black, 0, 0.2, -0.36); soft(0.48, 0.32, 0.12, navy, 0, 0.36, -0.52); soft(0.48, 0.26, 0.1, suit('#ff3ea5'), 0, 0.0, -0.51); put(new THREE.SphereGeometry(0.05, 10, 8), gloss('#e23b2e'), 0.33, -0.14, -0.34);
+    // helmet with a shiny visor
+    const head = put(new THREE.SphereGeometry(0.34, 32, 24), white, 0, 0.98, 0); head.scale.set(0.96, 1.06, 1.08); const visor = put(new THREE.SphereGeometry(0.345, 32, 16, Math.PI / 2 - 1.05, 2.1, 1.12, 0.78), new THREE.MeshStandardMaterial({ color: '#16243c', roughness: 0.06, metalness: 0.65 }), 0, 0.98, 0.012); visor.scale.set(0.98, 1.06, 1.1);
+    const band = put(new THREE.TorusGeometry(0.335, 0.022, 8, 40), gloss('#ff6a10'), 0, 1.06, 0); band.rotation.x = Math.PI / 2; band.scale.set(0.95, 1.06, 1); box(0.09, 0.08, 0.13, black, 0, 1.37, 0.05);
+    const limb = (x, y, len, m, tip, r, foot) => {
+      const g = new THREE.Group(); g.position.set(x, y, 0); body.add(g); pill(r, len * 0.36, m, 0, -len * 0.24, 0, g); pill(r * 0.86, len * 0.38, m, 0, -len * 0.7, 0, g); put(new THREE.SphereGeometry(r * 0.98, 14, 10), black, 0, -len * 0.48, 0.015, g);
+      const cuff = put(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.07, 16), black, 0, -len * 0.9, 0, g); cuff.scale.z = 1; if (foot) { soft(0.2, 0.17, 0.42, tip, 0, -len - 0.02, 0.09, g, 0.06); soft(0.21, 0.05, 0.44, black, 0, -len - 0.12, 0.09, g, 0.02); } else { const h = put(new THREE.SphereGeometry(0.115, 14, 10), tip, 0, -len, 0.01, g); h.scale.set(0.85, 1.2, 0.7); pill(0.035, 0.07, tip, x > 0 ? -0.09 : 0.09, -len + 0.03, 0.03, g); }
+      return g;
+    };
+    parts = { aL: limb(0.46, 0.54, 0.8, orange, black, 0.125), aR: limb(-0.46, 0.54, 0.8, orange, black, 0.125), lL: limb(0.19, -0.3, 0.92, navy, white, 0.155, true), lR: limb(-0.19, -0.3, 0.92, navy, white, 0.155, true) };
     body.scale.setScalar(1.15);
 
-    // the parachute: 9 colored pieces in a curve, and strings
+    // the parachute: 9 cells full of air, sewn together, and thin strings
     canopy = new THREE.Group(); rig.add(canopy);
-    const strings = [];
-    for (let i = 0; i < 9; i++) {
-      const a = (i - 4) * 0.26, x = Math.sin(a) * 6.4, y = 2.2 + Math.cos(a) * 5.6;
-      const m = box(1.75, 0.4, 3.6, i % 2 ? '#ffffff' : '#ff3ea5', x, y, 0, canopy); m.rotation.z = -a;
-      if (i % 2 === 0) for (const z of [-1.4, 1.4]) strings.push(x, y, z, Math.sign(x) * 0.4, 0.8, 0);
-    }
+    const strings = [], CELLS = 9, SUB = 6, CH = 12, vp = [], vc = [], vi = [], pink = new THREE.Color('#ff2f9e'), snow = new THREE.Color('#f7f5f2');
+    const wingAt = (s, t, up) => { const a = (s * CELLS - CELLS / 2) * 0.26, bulge = Math.abs(Math.sin(s * CELLS * Math.PI)), thick = 0.62 * (1.35 * Math.sqrt(t + 0.02) - 0.75 * t - 0.55 * t * t) + 0.06, r = 5.6 + (up ? thick * 0.62 + bulge * 0.16 : -thick * 0.2 - bulge * 0.06); return [Math.sin(a) * (r + 0.8), 2.2 + Math.cos(a) * r, 1.9 - t * 3.8 * (1 - 0.1 * Math.abs(s * 2 - 1) ** 3)]; };
+    for (const up of [true, false]) { const base = vp.length / 3, n = CELLS * SUB; for (let i = 0; i <= n; i++) for (let j = 0; j <= CH; j++) { vp.push(...wingAt(i / n, j / CH, up)); } for (let i = 0; i < n; i++) for (let j = 0; j < CH; j++) { const a = base + i * (CH + 1) + j, b = a + CH + 1; if (up) vi.push(a, b, a + 1, b, b + 1, a + 1); else vi.push(a, a + 1, b, b, a + 1, b + 1); } }
+    let wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); wg.setIndex(vi); wg.computeVertexNormals(); wg = wg.toNonIndexed();
+    for (let i = 0; i < wg.attributes.position.count; i++) { const tri = Math.floor(i / 6) % (CELLS * SUB * CH), cell = Math.floor(tri / (SUB * CH)), row = tri % CH, k = cell % 2 || row === 1 || row === 2 ? snow : pink; vc.push(k.r, k.g, k.b); } wg.setAttribute('color', new THREE.Float32BufferAttribute(vc, 3));
+    canopy.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62, emissive: '#331018', emissiveIntensity: 0.25 })));
+    for (let i = 0; i <= CELLS; i++) for (const t of [0.06, 0.36, 0.66, 0.95]) { const q = wingAt(i / CELLS, t, false), sx = Math.sign(q[0]) * 0.36; strings.push(...q, sx + q[0] * 0.05, 1.9, 0, sx + q[0] * 0.05, 1.9, 0, sx, 0.8, 0); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strings, 3));
-    canopy.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#33415c' })));
+    canopy.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#e8ebf0', transparent: true, opacity: 0.75 })));
 
     // a round shadow, and a circle that shows where your parachute will land
     shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.35, depthWrite: false }));
@@ -42,10 +59,13 @@ SD.Player = (function () {
     marker.rotation.x = -Math.PI / 2; scene.add(marker);
 
     planeMesh = new THREE.Group(); scene.add(planeMesh);
-    const pb = (w, h, d, c, x, y, z) => box(w, h, d, c, x, y, z, planeMesh);
-    pb(3, 2.8, 14, '#ffffff', 0, 0, 0); pb(3.05, 0.7, 14.05, '#ff3b30', 0, 0, 0); pb(22, 0.4, 3.2, '#ffc400', 0, 1.3, 1);
-    pb(8, 0.3, 2, '#ffc400', 0, 0.8, -6.3); pb(0.35, 3.2, 2.2, '#ff3b30', 0, 2.4, -6.3); pb(2.2, 1, 1.6, '#2b3a55', 0, 1.6, 5);
-    prop = pb(0.3, 5, 0.2, '#2b3a55', 0, 0, 7.2);
+    // the plane: a round body, wings with round edges, windows, wheels and a propeller
+    const cream = gloss('#f3f4f6', 0.35), yellow = gloss('#ffc21a', 0.35), red = gloss('#e5352b', 0.35), glassy = new THREE.MeshStandardMaterial({ color: '#1c2f45', roughness: 0.08, metalness: 0.5 }), rubber = suit('#1a1c20');
+    const hull = put(new THREE.LatheGeometry([[0, 7.6], [0.5, 7.45], [0.95, 6.9], [1.25, 5.8], [1.5, 4], [1.55, 1], [1.5, -1.5], [1.2, -4], [0.75, -6.2], [0.35, -7.4], [0, -7.6]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), 36), cream, 0, 0, 0, planeMesh); hull.rotation.x = Math.PI / 2; hull.scale.x = 0.95;
+    const wing = (w, d, h, m, x, y, z) => { const s = new THREE.Shape(); s.moveTo(d * 0.5, 0); s.bezierCurveTo(d * 0.5, h, d * 0.2, h * 1.25, -d * 0.05, h * 0.9); s.lineTo(-d * 0.5, 0); s.bezierCurveTo(-d * 0.1, -h * 0.35, d * 0.35, -h * 0.5, d * 0.5, 0); const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelSize: 0.05, bevelThickness: 0.12, bevelSegments: 3, curveSegments: 14 }); g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); return put(g, m, x, y, z, planeMesh); };
+    wing(22, 3.3, 0.34, yellow, 0, 1.45, 1); for (const q of [-1, 1]) { wing(1.6, 3.32, 0.36, red, q * 10.1, 1.46, 1); const bar = put(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 8), cream, q * 3.3, 0.4, 1, planeMesh); bar.rotation.z = q * -1.12; const wheel = put(new THREE.TorusGeometry(0.42, 0.2, 10, 20), rubber, q * 1.5, -2.2, 2, planeMesh); wheel.rotation.y = Math.PI / 2; const leg = put(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8), cream, q * 1.15, -1.6, 2, planeMesh); leg.rotation.z = q * 0.6; for (let i = 0; i < 4; i++) { const g = put(new THREE.CircleGeometry(0.36, 20), glassy, q * 1.49, 0.45, 3.2 - i * 1.25, planeMesh); g.rotation.y = q * Math.PI / 2; } const line = soft(0.04, 0.3, 11, red, q * 1.45, -0.25, 0.2, planeMesh, 0.015); line.rotation.y = q * 0.03; }
+    wing(8, 1.9, 0.2, yellow, 0, 0.5, -6.4); const fin = wing(3, 2.1, 0.18, red, 0, 1.9, -6.5); fin.rotation.z = Math.PI / 2; const front = put(new THREE.SphereGeometry(1, 28, 16, 0, 6.3, 0, 1.6), glassy, 0, 0.75, 4.5, planeMesh); front.scale.set(1.1, 1.05, 1.7);
+    put(new THREE.SphereGeometry(0.42, 18, 12), red, 0, 0, 7.5, planeMesh).scale.z = 1.5; prop = new THREE.Group(); prop.position.set(0, 0, 7.85); planeMesh.add(prop); soft(0.28, 5, 0.07, rubber, 0, 0, 0, prop, 0.05); const blur_ = put(new THREE.CircleGeometry(2.5, 40), new THREE.MeshBasicMaterial({ color: '#dfe6ee', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.02, prop); blur_.renderOrder = 3;
   }
 
   // ---------- changing phase ----------

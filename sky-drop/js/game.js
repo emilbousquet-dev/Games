@@ -11,7 +11,7 @@
   // ---------- set up the 3D ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
-  SD.World.init(scene); P.build(scene);
+  SD.World.init(scene, renderer); P.build(scene);
   let sharp = 1.5;
   function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, sharp)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -309,13 +309,13 @@
     if (P.state === 'splat' && P.timer > 1.4) goUp();
   }
   // Is this computer or phone having a hard time? Then draw a bit less far and less sharp, so it stays smooth.
-  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8]]; let easy = 0, slowSum = 0, slowN = 0;
+  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8]]; let easy = 0, slow = [], slowTime = 0;
   function keepSmooth(ms) {
-    if (SD.testing || menuOpen || ms > 400) return;                     // (a very long frame = you were in another tab)
-    slowSum += ms; if (++slowN < 100) return;
-    const mean = slowSum / slowN; slowSum = slowN = 0;
-    if (mean < 25 || easy === EASIER.length - 1) return;
-    const [far, s] = EASIER[++easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far);
+    if (SD.testing || menuOpen || ms > 5000) return;                    // (a very long frame = you were in another tab)
+    slow.push(ms); slowTime += ms; if (slow.length < 100 && (slowTime < 5000 || slow.length < 5)) return;
+    const usual = slow.sort((a, b) => a - b)[slow.length >> 1]; slow = []; slowTime = 0;     // the middle one, so one little hiccup doesn't count
+    if (usual < 25 || easy === EASIER.length - 1) return;
+    easy = Math.min(EASIER.length - 1, easy + (usual > 70 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer);
   }
   function frame(t) {
     requestAnimationFrame(frame); keepSmooth(t - last);
@@ -324,7 +324,7 @@
     const inp = menuOpen ? NONE : readInput();
     if (!SD.testing) tick(dt, inp);
     if (menuOpen && P.plane.pos.distanceTo(tmp.set(T[ti].exit.x, T[ti].exit.y, T[ti].exit.z)) > 900) { P.enterPlane(T[ti]); snapCam = true; }
-    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); windLines(dt);
+    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); SD.HD.update(renderer, dt, P.pos, P.pos.y - SD.World.landAt(P.pos.x, P.pos.z), false); windLines(dt);
     if (!menuOpen) { hud(dt); Snd.air(P.vel.length(), P.state, false); }
     renderer.render(scene, cam);
   }
