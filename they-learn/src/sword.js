@@ -6,8 +6,9 @@ import { Vector3 } from 'three';
 const STEP = 1 / 240;
 const LIMIT = { left: -1.35, right: 1.35, down: -0.85, up: 1.15 };
 const GUARD = { x: -0.12, y: 0.85 };
-const LEVEL = 0.02;         // height of a natural sideways cut: chest high
+const LEVEL = -0.04;        // height of a natural sideways cut: chest high
 const SWING_START = 5.5;   // tip speed in m/s that counts as a real swing
+const FLICK = 6.2;            // the mouse must really be thrown: pulling the blade back is not a swing
 const SWING_END = 3;
 const TAP_TIME = 0.17;     // a shorter click than this is a jab
 const TAP_MOVE = 0.12;
@@ -27,7 +28,7 @@ export class Sword {
     this.roll = 0;
     this.mode = 'guard';
     this.held = 0; this.moved = 0; this.live = 0;
-    this.jabT = -1;
+    this.jabT = -1; this.numb = 0; this.mx = 0; this.my = 0;
     this.wind = 0; this.charge = 0;
     this.parryLeft = 0; this.sinceBlock = 9;
     this.swing = null; this.swingId = 0;
@@ -75,7 +76,7 @@ export class Sword {
 
   step(dt, dx, dy, input, look) {
     this.mode = input.block ? 'block' : this.jabT >= 0 ? 'jab' : input.slash ? 'slash' : 'guard';
-    this.sinceBlock += dt;
+    this.sinceBlock += dt; this.numb -= dt;
     this.parryLeft = Math.max(0, this.parryLeft - dt);
     // The end of a slash still cuts, but pulling back after a jab does not.
     this.live = this.mode === 'slash' ? 0.12 : this.mode === 'jab' ? 0 : Math.max(0, this.live - dt);
@@ -84,6 +85,8 @@ export class Sword {
     if (this.mode === 'slash') {
       this.held += dt;
       this.moved += Math.hypot(dx, dy) * this.sens;
+      const quick = 1 - Math.exp(-45 * dt); this.mx += (dx * this.sens / dt - this.mx) * quick; this.my += (-dy * this.sens / dt - this.my) * quick;
+      if (this.swing) reach = this.swing.heavy ? 0.62 : 0.5;   // the arm stretches out in the middle of a swing
       const wantX = this.tx + dx * this.sens, wantY = this.ty - dy * this.sens;
       this.tx = clamp(wantX, LIMIT.left, LIMIT.right);
       this.ty = clamp(wantY, LIMIT.down, LIMIT.up);
@@ -107,7 +110,7 @@ export class Sword {
       this.tx = GUARD.x; this.ty = GUARD.y; stiff *= 0.35; damp = 0.95;
       look.x += dx; look.y += dy;
     }
-    if (this.mode !== 'slash') { this.wind = 0; this.charge = 0; }
+    if (this.mode !== 'slash') { this.mx = this.my = 0; this.wind = 0; this.charge = 0; }
 
     const c = 2 * damp * Math.sqrt(stiff);
     this.vx = clamp(this.vx + (stiff * (this.tx - this.ax) - c * this.vx) * dt, -26, 26);
@@ -185,9 +188,9 @@ export class Sword {
       s.peak = Math.max(s.peak, this.speed);
       s.arc += turn * dt;
       if (this.speed < SWING_END || ux * s.ux + uy * s.uy < 0.1 || !this.live) this.endSwing();
-    } else if (this.live && this.guard < 0.3 && this.speed > SWING_START) {
-      const dir = Math.abs(this.vx) > Math.abs(this.vy) ? (this.vx < 0 ? 'left' : 'right') : (this.vy > 0 ? 'up' : 'down');
-      this.startSwing('slash', dir, ux, uy);
+    } else if (this.mode === 'slash' && this.guard < 0.3 && this.numb <= 0 && this.speed > SWING_START) {
+      const { mx, my } = this, flick = Math.hypot(mx, my);
+      if (flick > FLICK && (ux * mx + uy * my) / flick > 0.3) this.startSwing('slash', Math.abs(mx) > Math.abs(my) ? (mx < 0 ? 'left' : 'right') : (my > 0 ? 'up' : 'down'), ux, uy);
     }
   }
 
@@ -204,7 +207,7 @@ export class Sword {
   damage(swing) {
     if (swing.kind === 'jab') return 20;
     const speed = clamp(0.5 + (swing.peak - SWING_START) / 14, 0.5, 1.5);
-    const arc = clamp(swing.arc / 0.8, 0.2, 1);
+    const arc = clamp(swing.arc / 0.55, 0.3, 1);
     return 24 * speed * arc * (swing.heavy ? 1.8 : 1) * Math.sqrt(this.weight);
   }
 
@@ -223,7 +226,7 @@ export class Sword {
   }
 
   bite() { this.vx *= 0.45; this.vy *= 0.45; }                       // cutting into something
-  clang() { this.vx *= -0.55; this.vy *= -0.55; this.tx = this.ax; this.ty = this.ay; this.endSwing(); } // bouncing off metal
+  clang() { this.vx *= -0.55; this.vy *= -0.55; this.tx = this.ax; this.ty = this.ay; this.numb = 0.2; this.endSwing(); } // bouncing off metal
 
   // An attack arrives from 'left', 'right', 'up' or 'jab', as the player sees it.
   defend(from) {
