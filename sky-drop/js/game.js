@@ -1,0 +1,278 @@
+// ============================================================
+//  SKY DROP: THE GAME (keys, camera, rings, points, screens)
+// ============================================================
+(function () {
+  const U = SD.U, S = SD.S, $ = (id) => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const P = SD.Player, Snd = SD.Sound;
+  let save = { best: {}, stars: {} };
+  try { save = Object.assign(save, JSON.parse(localStorage.getItem('skydrop') || '{}')); } catch (e) { /* saving is blocked, that's ok */ }
+  const keep = () => { try { localStorage.setItem('skydrop', JSON.stringify(save)); } catch (e) { /* that's ok */ } };
+
+  // ---------- set up the 3D ----------
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
+  SD.World.init(scene); P.build(scene);
+  function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+  addEventListener('resize', resize); resize();
+
+  // white wind lines and little bits of cloud that rush past you: this is what makes it FEEL fast
+  const rushing = (geo, count, size, opacity) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, fog: false, depthWrite: false }), count);
+    m.frustumCulled = false; scene.add(m);
+    return { m, size, opacity, bits: Array.from({ length: count }, () => ({ p: new THREE.Vector3(Math.random(), Math.random(), Math.random()).subScalar(0.5).multiplyScalar(size), k: 0.5 + Math.random() })) };
+  };
+  const windLine = rushing(new THREE.BoxGeometry(0.05, 0.05, 1), 130, 46, 0.7);
+  // bits of cloud: soft round dots
+  const fog = document.createElement('canvas'); fog.width = fog.height = 64;
+  { const g = fog.getContext('2d'), k = g.createRadialGradient(32, 32, 0, 32, 32, 32); k.addColorStop(0, 'rgba(255,255,255,.8)'); k.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = k; g.fillRect(0, 0, 64, 64); }
+  const wisps = rushing(new THREE.PlaneGeometry(1, 1), 34, 170, 0.6); wisps.m.material.map = new THREE.CanvasTexture(fog);
+  const ob = new THREE.Object3D();
+  function rush(dt, set, how, place) {
+    set.m.material.opacity = how * set.opacity; set.m.visible = how > 0.01; if (!set.m.visible) return;
+    const h = set.size / 2;
+    set.bits.forEach((b, i) => {
+      b.p.addScaledVector(P.vel, -dt);
+      for (const k of ['x', 'y', 'z']) b.p[k] = ((b.p[k] + h) % set.size + set.size) % set.size - h;
+      ob.position.copy(cam.position).add(b.p); place(ob, b); ob.updateMatrix(); set.m.setMatrixAt(i, ob.matrix);
+    });
+    set.m.instanceMatrix.needsUpdate = true;
+  }
+  function windLines(dt) {
+    const v = P.vel, flying = !calm && (P.state === 'drop' || P.state === 'chute'), sp = flying ? v.length() : 0;
+    const dir = v.clone().normalize(), aim = new THREE.Vector3();
+    // the lines get longer when you go faster. Lines right in front of your eyes are hidden.
+    rush(dt, windLine, U.clamp((sp - 18) / 60, 0, 1), (o, b) => { aim.copy(o.position).add(dir); o.lookAt(aim); const near = b.p.dot(dir) > 0 && b.p.length() < 5 ? 0.001 : 1; o.scale.set(near, near, near * sp * 0.075 * b.k); });
+    const high = P.pos.y - SD.World.heightAt(P.pos.x, P.pos.z);
+    rush(dt, wisps, P.state === 'drop' && flying ? U.smooth(20, 60, sp) * U.smooth(120, 420, high) : 0, (o, b) => { o.quaternion.copy(cam.quaternion); const s = U.smooth(12, 40, b.p.length()) * b.k + 0.001; o.scale.set(s * 22, s * 13, 1); });
+  }
+
+  // ---------- controls ----------
+  const keys = {}, look = { x: 0, y: 0, wait: 0 }, stick = { id: null, x: 0, y: 0 }, touch = { dive: false };
+  let pressMain = false;
+  const BIND = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'dive', ShiftRight: 'dive' };
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (menuOpen) { if (e.code === 'Escape' && started) closeMenu(); return; }
+    if (BIND[e.code]) { keys[BIND[e.code]] = true; e.preventDefault(); }
+    if (e.repeat) return;
+    if (e.code === 'Space') { pressMain = true; e.preventDefault(); }
+    else if (e.code === 'KeyR') goUp(); else if (e.code === 'KeyN') nextJump();
+    else if (e.code === 'Escape' || e.code === 'KeyP') openMenu();
+    else if (e.key === 'm' || e.key === 'M') say(Snd.toggle() ? 'Sound off' : 'Sound on');
+  });
+  addEventListener('keyup', (e) => { if (BIND[e.code]) keys[BIND[e.code]] = false; });
+  const letGo = () => { for (const k in keys) keys[k] = false; stick.id = null; stick.x = stick.y = 0; touch.dive = false; $('stick').hidden = true; };
+  addEventListener('blur', letGo);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && started && !menuOpen) openMenu(); });
+
+  // touch: left side = steer, right side = look around. Mouse: drag to look around.
+  const view = $('view'); let lookId = null, sx = 0, sy = 0, lx = 0, ly = 0;
+  view.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') document.body.classList.add('touch');
+    if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.55 && stick.id === null) {
+      stick.id = e.pointerId; sx = e.clientX; sy = e.clientY; $('stick').hidden = false; $('stick').style.left = sx + 'px'; $('stick').style.top = sy + 'px'; $('knob').style.transform = '';
+    } else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+    try { view.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stick.id) {
+      let dx = (e.clientX - sx) / 52, dy = (e.clientY - sy) / 52; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+      stick.x = dx; stick.y = -dy; $('knob').style.transform = `translate(${dx * 42}px,${dy * 42}px)`;
+    } else if (e.pointerId === lookId) { look.x -= (e.clientX - lx) * 0.006; look.y = U.clamp(look.y + (e.clientY - ly) * 0.005, -0.9, 0.9); look.wait = 1.2; lx = e.clientX; ly = e.clientY; }
+  });
+  const lift = (e) => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').hidden = true; } if (e.pointerId === lookId) lookId = null; };
+  view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+  $('tMain').addEventListener('pointerdown', (e) => { e.preventDefault(); pressMain = true; });
+  $('tDive').addEventListener('pointerdown', (e) => { e.preventDefault(); touch.dive = true; });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('tDive').addEventListener(n, () => { touch.dive = false; });
+  $('tMenu').addEventListener('click', () => openMenu());
+  if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function readInput() {
+    const dead = (v) => (Math.abs(v) < 0.12 ? 0 : v);
+    const i = { x: U.clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + dead(stick.x), -1, 1), y: U.clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + dead(stick.y), -1, 1), dive: !!keys.dive || touch.dive, main: pressMain };
+    pressMain = false; return i;
+  }
+
+  // ---------- one jump ----------
+  const T = SD.World.targets; let ti = Math.max(0, T.findIndex((t) => !save.stars[t.place.id])), started = false, menuOpen = true;
+  const J = { points: 0, chain: 0, rings: 0, over: false, land: null };
+  const next = () => T[ti].rings.find((r) => r.state === 'wait') || null;
+  function goUp(i) {
+    if (typeof i === 'number') ti = i;
+    Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
+    SD.World.showRings(T[ti]); P.enterPlane(T[ti]); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
+    say(T[ti].place.name, 1.6); snapCam = true;
+  }
+  function nextJump() { goUp((ti + 1) % T.length); }
+
+  const was = new THREE.Vector3(), now = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function checkRings() {
+    if (J.over) return;
+    const list = T[ti].rings; let missed = false;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i]; if (r.state !== 'wait') continue;
+      const a = tmp.copy(was).sub(r.pos).dot(r.dir), b = tmp.copy(now).sub(r.pos).dot(r.dir);
+      if (a < 0 && b >= 0) {
+        const off = tmp.copy(was).lerp(now, a / (a - b)).distanceTo(r.pos);
+        if (off < 16.5 * r.size) {
+          for (let k = 0; k < i; k++) if (list[k].state === 'wait') { list[k].state = 'miss'; J.chain = 0; }
+          const perfect = off < 5, x = Math.min(++J.chain, 5), pts = S.ringPoints * x + (perfect ? S.perfectRing : 0);
+          r.state = 'got'; J.rings++; J.points += pts; punch = 1; Snd.ring(J.chain - 1, perfect);
+          pop((perfect ? 'Perfect! ' : '') + '+' + pts); continue;
+        }
+        if (off < 160) { r.state = 'miss'; missed = true; continue; }
+      }
+      if (now.y < r.pos.y - 45) { r.state = 'miss'; missed = true; }
+    }
+    if (missed) { if (J.chain > 1) say('Combo lost', 0.9); J.chain = 0; Snd.miss(); }
+  }
+
+  function onLand(e) {
+    if (J.over) return; J.over = true;
+    let hit = null, dist = 1e9;
+    for (const t of T) { const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z); if (d < dist) { dist = d; hit = t; } }
+    const on = dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r;
+    const land = on ? (k < 0.17 ? S.bullseye : k < 0.5 ? S.nearMiddle : S.onTarget) : dist < 120 ? S.almost : 0;
+    const soft = !e.water && e.down < 2.2 ? S.softLanding : 0, ringPts = J.points, total = ringPts + land + soft, id = T[ti].place.id;
+    const all = T[ti].rings.length, right = on && hit === T[ti], stars = right ? 1 + (J.rings >= all * 0.5 ? 1 : 0) + (J.rings >= all * 0.8 && k < 0.5 ? 1 : 0) : 0;
+    J.points = total;
+    const record = total > (save.best[id] || 0); if (record) save.best[id] = total;
+    save.stars[id] = Math.max(save.stars[id] || 0, stars); keep(); drawJumps();
+    const title = on ? (k < 0.17 ? 'Bullseye!' : k < 0.5 ? 'Great landing!' : 'On the target!') : e.water ? 'Splash!' : dist < 120 ? 'So close!' : 'You landed!';
+    $('cTitle').textContent = title; $('cStars').innerHTML = starRow(stars);
+    const row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
+    $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
+    $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + save.best[id];
+    $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on);
+  }
+
+  SD.emit = (name, e) => {
+    if (name === 'jump') Snd.jump();
+    if (name === 'open') { Snd.open(); punch = 0; }
+    if (name === 'land') onLand(e);
+    if (name === 'hop') Snd.hop();
+    if (name === 'bounce') { Snd.boing(); say('Boing!', 1); }
+    if (name === 'volcano') { Snd.boom(); say('Volcano launch!', 1.6); }
+    if (name === 'splat') { J.over = true; J.points = 0; if (e.water) Snd.splash(); else Snd.splat(); say(e.water ? 'Belly flop!' : e.why === 'wall' ? 'Bonk!' : 'Splat!', 1.5, 'Open your parachute sooner'); }
+  };
+
+  // ---------- camera ----------
+  const C = { yaw: 0, pitch: 0.3, dist: 20, up: 4, fov: 65, roll: 0 }; let snapCam = true, punch = 0;
+  function camera(dt) {
+    const v = P.vel, hs = Math.hypot(v.x, v.z), sp = v.length(), st = P.state;
+    let w = { pitch: 0.3, dist: 24, up: 4.5, fov: S.viewSlow, rate: 5 };
+    if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 8 - P.dive * 1.8, up: 1.7, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
+    else if (st === 'chute') w = { pitch: 0.42, dist: 21, up: 5.2, fov: S.viewSlow + (calm ? 0 : U.clamp(sp - 14, 0, 20) * 0.7), rate: 2.6 };
+    else if (st === 'ground') w = { pitch: 0.24, dist: 10, up: 2, fov: S.viewSlow, rate: 4 };
+    else if (st === 'splat') w = { pitch: 0.7, dist: 11, up: 1, fov: S.viewSlow, rate: 6 };
+    if (look.wait > 0) look.wait -= dt; else if (lookId === null) { look.x = U.damp(look.x, 0, 3, dt); look.y = U.damp(look.y, 0, 3, dt); }
+    const go = (k, to, r) => { C[k] = snapCam ? to : U.damp(C[k], to, r, dt); };
+    let dy = (P.yaw - C.yaw) % (Math.PI * 2); if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
+    C.yaw += dy * (snapCam ? 1 : 1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
+    go('pitch', w.pitch, w.rate); go('dist', w.dist, w.rate); go('up', w.up, w.rate); go('fov', w.fov, st === 'chute' ? 6 : 4); go('roll', calm || st === 'ground' ? 0 : P.turn * 0.12, 5); snapCam = false;
+    punch = Math.max(0, punch - dt * 2.2);
+    const a = C.yaw + look.x, q = U.clamp(C.pitch + look.y, -0.7, 1.45), cq = Math.cos(q), sq = Math.sin(q), fx = Math.sin(a), fz = Math.cos(a);
+    const cx = P.pos.x, cy = P.pos.y + 1.5, cz = P.pos.z;
+    cam.position.set(cx - fx * cq * C.dist + fx * sq * C.up, cy + sq * C.dist + cq * C.up, cz - fz * cq * C.dist + fz * sq * C.up);
+    const g = SD.World.floorAt(cam.position.x, cam.position.z, cam.position.y + 1).y + 1.6; if (cam.position.y < g) cam.position.y = g;
+    cam.rotation.set(0, 0, 0); cam.lookAt(cam.position.x + fx * cq, cam.position.y - sq, cam.position.z + fz * cq); cam.rotateZ(-C.roll);
+    const f = C.fov + (calm ? 0 : punch * 7); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+  }
+
+  // ---------- things on the screen ----------
+  let sayT = 0, popT = 0, beep = 0;
+  function say(t, secs, small) { $('say').textContent = t; $('small').textContent = small || ''; $('msg').classList.add('on'); sayT = secs || 1.2; }
+  function pop(t) { const e = $('pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); popT = 1; }
+  const HINTS = {
+    plane: [['Space', 'jump'], ['A D', 'steer the plane']],
+    drop: [['A D', 'turn'], ['W', 'fly far'], ['S', 'brake'], ['Shift', 'dive'], ['Space', 'parachute']],
+    chute: [['A D', 'turn'], ['W', 'fast and steep'], ['S', 'float, and land softly']],
+    ground: [['R', 'jump again'], ['N', 'next jump'], ['W A S D', 'walk around']],
+    splat: [],
+  };
+  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: '' };
+  let hintFor = '';
+  const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+  function hud(dt) {
+    const st = P.state, floor = SD.World.floorAt(P.pos.x, P.pos.z, P.pos.y).y, high = Math.max(0, P.pos.y - floor), sp = st === 'plane' ? S.planeSpeed : P.vel.length();
+    text('points', String(J.points)); text('chain', J.chain > 1 ? 'x' + Math.min(5, J.chain) : ''); text('ringCount', `${J.rings} of ${T[ti].rings.length} rings`);
+    text('speed', String(Math.round(sp * 3.6))); text('high', Math.round(high) + ' m');
+    $('needle').style.bottom = U.clamp(high / 1550, 0, 1) * 100 + '%'; $('high').style.bottom = $('needle').style.bottom;
+    if (hintFor !== st) { hintFor = st; $('hint').innerHTML = HINTS[st].map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(''); $('tMain').textContent = MAIN[st]; $('tMain').hidden = !MAIN[st]; $('tDive').hidden = st !== 'drop'; $('bar').hidden = st === 'ground'; document.body.dataset.state = st; }
+    // countdown in the plane: jump at the right moment
+    if (st === 'plane') {
+      const e = T[ti].exit, d = (e.x - P.pos.x) * Math.sin(P.yaw) + (e.z - P.pos.z) * Math.cos(P.yaw), s = d / S.planeSpeed;
+      text('count', s > 3 || s < -1.6 ? '' : s > 0 ? String(Math.ceil(s)) : 'Jump!');
+    } else text('count', '');
+    // open your parachute!
+    const danger = st === 'drop' && P.vel.y < -20 && high < 90 + -P.vel.y * 2.4;
+    $('warn').classList.toggle('on', danger); if (danger && (beep -= dt) < 0) { beep = 0.42; Snd.warn(); }
+    if ((sayT -= dt) < 0) $('msg').classList.remove('on');
+    if (J.land && P.pos.distanceTo(J.land) > 14) { $('card').hidden = true; }
+    arrow(); map();
+  }
+  // an arrow at the edge of the screen when the next ring (or the target) is out of sight
+  function arrow() {
+    const el = $('arrow'), n = J.over || P.state === 'plane' || P.state === 'ground' ? null : (next() || { pos: tmp.set(T[ti].x, T[ti].y, T[ti].z), kind: 'pink' });
+    if (!n) { el.hidden = true; return; }
+    const v = new THREE.Vector3().copy(n.pos).applyMatrix4(cam.matrixWorldInverse), back = v.z > -1, h = Math.tan(cam.fov * Math.PI / 360), k = Math.max(1, -v.z) * h;
+    let x = v.x / (k * cam.aspect), y = v.y / k; if (!back && Math.abs(x) < 0.92 && Math.abs(y) < 0.88) { el.hidden = true; return; }
+    const m = Math.max(Math.abs(x), Math.abs(y), 0.001); x /= m; y /= m;
+    el.hidden = false; el.style.color = n.kind === 'gold' ? '#ffc400' : '#ff3ea5';
+    el.style.left = 50 + x * 38 + '%'; el.style.top = 50 - y * 34 + '%'; el.style.transform = `translate(-50%,-50%) rotate(${Math.atan2(x * innerWidth, y * innerHeight)}rad)`;
+  }
+  const mc = $('map'), mg = mc.getContext('2d'), base = SD.World.drawMap(mc.width);
+  const mx = (x) => (x / SD.World.HALF + 1) / 2 * mc.width;
+  function map() {
+    mg.drawImage(base, 0, 0);
+    T.forEach((t, i) => { mg.fillStyle = t.place.color; mg.strokeStyle = '#fff'; mg.lineWidth = 4; mg.beginPath(); mg.arc(mx(t.x), mx(t.z), i === ti ? 13 : 8, 0, 7); mg.fill(); mg.stroke(); });
+    mg.save(); mg.translate(mx(P.pos.x), mx(P.pos.z)); mg.rotate(Math.PI - P.yaw); mg.fillStyle = '#ff6a00'; mg.strokeStyle = '#fff'; mg.lineWidth = 5; mg.beginPath(); mg.moveTo(0, -17); mg.lineTo(12, 13); mg.lineTo(0, 6); mg.lineTo(-12, 13); mg.closePath(); mg.stroke(); mg.fill(); mg.restore();
+  }
+  mc.addEventListener('click', () => openMenu());
+
+  // ---------- menu ----------
+  const star = (on) => `<svg viewBox="0 0 20 20" class="${on ? 'on' : ''}"><path d="M10 1.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L10 15.1 4.7 18l1.1-6L1.4 7.8l6-.8z"/></svg>`;
+  const starRow = (n) => [1, 2, 3].map((k) => star(k <= n)).join('');
+  function drawJumps() {
+    $('jumps').innerHTML = T.map((t, i) => `<button type="button" id="jump-${t.place.id}" data-i="${i}" class="${i === ti ? 'pick' : ''}" style="--c:${t.place.color}"><span>${t.place.name}</span><i aria-label="${save.stars[t.place.id] || 0} of 3 stars">${starRow(save.stars[t.place.id] || 0)}</i></button>`).join('');
+    text('allStars', `${Object.values(save.stars).reduce((a, b) => a + b, 0)} of ${T.length * 3} stars`);
+  }
+  $('jumps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; begin(); closeMenu(); goUp(+b.dataset.i); });
+  function begin() { Snd.start(); started = true; $('play').textContent = 'Keep flying'; }
+  function openMenu() { menuOpen = true; letGo(); drawJumps(); $('menu').hidden = false; $('hud').hidden = true; Snd.air(0, 'x', true); }
+  function closeMenu() { menuOpen = false; $('menu').hidden = true; $('hud').hidden = false; last = performance.now(); if (document.activeElement) document.activeElement.blur(); }
+  $('play').addEventListener('click', () => { const first = !started; begin(); closeMenu(); if (first) goUp(ti); });
+  $('again').addEventListener('click', () => goUp()); $('nextJump').addEventListener('click', nextJump);
+
+  // ---------- the loop ----------
+  let last = performance.now(), time = 0;
+  const NONE = { x: 0, y: 0, dive: false, main: false };
+  function tick(dt, inp) {
+    time += dt;
+    // small steps, so you can never fall through the floor
+    let left = dt; const press = inp.main;
+    for (let first = true; left > 1e-6; first = false) {
+      const h = Math.min(left, 1 / 90); left -= h;
+      was.copy(P.pos); was.y += 1.2; P.step(h, { ...inp, main: press && first }); now.copy(P.pos); now.y += 1.2;
+      if (P.state === 'drop' || P.state === 'chute') checkRings();
+    }
+    if (P.state === 'splat' && P.timer > 1.4) goUp();
+  }
+  function frame(t) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000)); last = t;
+    if (menuOpen && started) { renderer.render(scene, cam); return; }       // paused
+    const inp = menuOpen ? NONE : readInput();
+    if (!SD.testing) tick(dt, inp);
+    if (menuOpen && P.plane.pos.distanceTo(tmp.set(T[ti].exit.x, T[ti].exit.y, T[ti].exit.z)) > 900) { P.enterPlane(T[ti]); snapCam = true; }
+    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); windLines(dt);
+    if (!menuOpen) { hud(dt); Snd.air(P.vel.length(), P.state, false); }
+    renderer.render(scene, cam);
+  }
+  drawJumps(); SD.World.showRings(T[ti]); P.enterPlane(T[ti]);
+  SD.game = { tick, goUp, J, next, T, get ti() { return ti; }, save };
+  $('play').disabled = false; $('play').textContent = 'Play';
+  requestAnimationFrame(frame);
+})();

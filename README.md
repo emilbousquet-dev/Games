@@ -1,6 +1,9 @@
 # LAB 13 👽🩸
 
-> 🆕 **NEW: [MY LIFE](my-life/README.md)** 👶➡️🧓: a 3D life simulator!
+> 🆕 **NEW: [SKY DROP](sky-drop/README.md)** 🪂: a 3D open world skydiving game!
+> Jump out of a plane, dive through rings and land on the target. Open `sky-drop/index.html` to play.
+>
+> **Also: [MY LIFE](my-life/README.md)** 👶➡️🧓: a 3D life simulator!
 > Live a whole life from baby to old-timer by making choices. Be 😇 good, 😈 evil or 🤡 funny. Open `my-life/index.html` to play.
 >
 > 🌱 **PLANNING: [GROW A MONSTER](grow-a-monster/PLAN.md)** 👹: our first Roblox game!
