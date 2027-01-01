@@ -11,7 +11,7 @@
   // ---------- set up the 3D ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
-  SD.World.init(scene, renderer); P.build(scene);
+  SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene);
   let sharp = 1.5;
   function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, sharp)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -19,7 +19,7 @@
   // white wind lines and little bits of cloud that rush past you: this is what makes it FEEL fast
   const rushing = (geo, count, size, opacity) => {
     const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, fog: false, depthWrite: false }), count);
-    m.frustumCulled = false; scene.add(m);
+    m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
     return { m, size, opacity, bits: Array.from({ length: count }, () => ({ p: new THREE.Vector3(Math.random(), Math.random(), Math.random()).subScalar(0.5).multiplyScalar(size), k: 0.5 + Math.random() })) };
   };
   const windLine = rushing(new THREE.BoxGeometry(0.05, 0.05, 1), 130, 46, 0.7);
@@ -140,7 +140,7 @@
   function goUp(i) {
     if (typeof i === 'number') ti = i;
     Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
-    SD.World.showRings(T[ti]); P.enterPlane(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
+    SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); SD.Birds.reset(T[ti]); P.enterPlane(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
     say(T[ti].place.name, 1.6); snapCam = true;
   }
   function nextJump() { goUp((ti + 1) % T.length); }
@@ -200,11 +200,11 @@
   const C = { yaw: 0, pitch: 0.3, dist: 20, up: 4, fov: 65, roll: 0 }; let snapCam = true, punch = 0;
   function camera(dt) {
     const v = P.vel, hs = Math.hypot(v.x, v.z), sp = v.length(), st = P.state;
-    let w = { pitch: 0.3, dist: 24, up: 4.5, fov: S.viewSlow, rate: 5 };
-    if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 8 - P.dive * 1.8, up: 1.7, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
+    let w = { pitch: 0.11, dist: 24, up: 4.5, fov: S.viewSlow, rate: 5 };
+    if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 5.9 - P.dive * 1.3, up: 1.2, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
     else if (st === 'chute') w = { pitch: 0.42, dist: 21, up: 5.2, fov: S.viewSlow + (calm ? 0 : U.clamp(sp - 14, 0, 20) * 0.7), rate: 2.6 };
-    else if (st === 'ground') w = { pitch: 0.24, dist: 10, up: 2, fov: S.viewSlow, rate: 4 };
-    else if (st === 'splat') w = { pitch: 0.7, dist: 11, up: 1, fov: S.viewSlow, rate: 6 };
+    else if (st === 'ground') w = { pitch: 0.13, dist: 5.6, up: 0.9, fov: S.viewSlow, rate: 4 };
+    else if (st === 'splat') w = { pitch: 0.7, dist: 8, up: 0.8, fov: S.viewSlow, rate: 6 };
     if (look.wait > 0) look.wait -= dt; else if (lookId === null) { look.x = U.damp(look.x, 0, 3, dt); look.y = U.damp(look.y, 0, 3, dt); }
     const go = (k, to, r) => { C[k] = snapCam ? to : U.damp(C[k], to, r, dt); };
     let dy = (P.yaw - C.yaw) % (Math.PI * 2); if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
@@ -212,7 +212,7 @@
     go('pitch', w.pitch, w.rate); go('dist', w.dist, w.rate); go('up', w.up, w.rate); go('fov', w.fov, st === 'chute' ? 6 : 4); go('roll', calm || st === 'ground' ? 0 : P.turn * 0.12, 5); snapCam = false;
     punch = Math.max(0, punch - dt * 2.2);
     const a = C.yaw + look.x, q = U.clamp(C.pitch + look.y, -0.7, 1.45), cq = Math.cos(q), sq = Math.sin(q), fx = Math.sin(a), fz = Math.cos(a);
-    const cx = P.pos.x, cy = P.pos.y + 1.5, cz = P.pos.z;
+    const cx = P.pos.x, cy = P.pos.y + (st === 'ground' ? 1.25 : 1.4), cz = P.pos.z;
     cam.position.set(cx - fx * cq * C.dist + fx * sq * C.up, cy + sq * C.dist + cq * C.up, cz - fz * cq * C.dist + fz * sq * C.up);
     const g = SD.World.floorAt(cam.position.x, cam.position.z, cam.position.y + 1).y + 1.6; if (cam.position.y < g) cam.position.y = g;
     cam.rotation.set(0, 0, 0); cam.lookAt(cam.position.x + fx * cq, cam.position.y - sq, cam.position.z + fz * cq); cam.rotateZ(-C.roll);
@@ -315,7 +315,7 @@
     slow.push(ms); slowTime += ms; if (slow.length < 100 && (slowTime < 5000 || slow.length < 5)) return;
     const usual = slow.sort((a, b) => a - b)[slow.length >> 1]; slow = []; slowTime = 0;     // the middle one, so one little hiccup doesn't count
     if (usual < 25 || easy === EASIER.length - 1) return;
-    easy = Math.min(EASIER.length - 1, easy + (usual > 70 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer);
+    easy = Math.min(EASIER.length - 1, easy + (usual > 70 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer); SD.Sky.setQuality(far);
   }
   function frame(t) {
     requestAnimationFrame(frame); keepSmooth(t - last);
@@ -324,11 +324,11 @@
     const inp = menuOpen ? NONE : readInput();
     if (!SD.testing) tick(dt, inp);
     if (menuOpen && P.plane.pos.distanceTo(tmp.set(T[ti].exit.x, T[ti].exit.y, T[ti].exit.z)) > 900) { P.enterPlane(T[ti]); snapCam = true; }
-    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); SD.HD.update(renderer, dt, P.pos, P.pos.y - SD.World.landAt(P.pos.x, P.pos.z), false); windLines(dt);
+    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); SD.HD.update(renderer, dt, P.pos, P.pos.y - SD.World.landAt(P.pos.x, P.pos.z), false); SD.Sky.update(renderer, cam, dt, SD.World.map, C.dist + 4); SD.Birds.update(dt, time, P.pos, P.state, P.vel.length()); windLines(dt);
     if (!menuOpen) { hud(dt); Snd.air(P.vel.length(), P.state, false); }
     renderer.render(scene, cam);
   }
-  drawJumps(); SD.World.showRings(T[ti]); P.enterPlane(T[ti]);
+  drawJumps(); SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); SD.Birds.reset(T[ti]); P.enterPlane(T[ti]);
   SD.cam = cam;
   SD.game = { get easy() { return easy; }, tick, goUp, J, next, T, get ti() { return ti; }, save };
   $('play').disabled = false; $('play').textContent = 'Play';

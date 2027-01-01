@@ -40,6 +40,8 @@ SD.Sound = (function () {
     boing() { tone(180, 0, 0.45, 'sine', 0.4, 620); },
     boom() { puff(700, 1.2, 1, 40); tone(90, 0, 0.9, 'sine', 0.6, 300); },
     warn() { tone(880, 0, 0.1, 'square', 0.1); tone(880, 0.15, 0.1, 'square', 0.1); },
+    // pigeons taking off: a quick flap-flap-flap
+    wings(vol) { if (!ctx) return; for (let i = 0; i < 16; i++) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), n = ctx.currentTime + i * 0.055 + Math.random() * 0.03; s.buffer = noise; f.type = 'bandpass'; f.frequency.value = 700 + Math.random() * 500; f.Q.value = 1.1; g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime(0.5 * vol * (1 - i / 17), n + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.05); s.connect(f); f.connect(g); g.connect(out); s.start(n, Math.random()); s.stop(n + 0.07); } },
     hop() { tone(300, 0, 0.12, 'sine', 0.15, 480); },
     land(good) { puff(500, 0.2, 0.4, 90); if (good) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12 + i * 0.1, 0.4, 'triangle', 0.25)); },
     toggle() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.7; return muted; },

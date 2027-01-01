@@ -144,7 +144,7 @@ SD.World = (function () {
     // a colored beam of light so you can find it from the sky
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.16, r * 0.16, 600, 10, 1, true),
       new THREE.MeshBasicMaterial({ color: place.color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
-    beam.position.set(x, y + 302, z); cur.group.add(beam);
+    beam.position.set(x, y + 302, z); beam.renderOrder = 3; cur.group.add(beam);
     const t = { place, x, z, y: y + 1.5, r, map: cur.id, group: cur.group, only: only ? [m, beam] : null, beam, solid: top3 };
     targets.push(t); return t;
   }
@@ -174,7 +174,7 @@ SD.World = (function () {
       return v;
     };
     const put = (pos, next, kind) => {
-      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: kind === 'gold' ? '#ffc400' : '#ff3ea5' }));
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: kind === 'gold' ? '#ffc400' : '#ff3ea5', transparent: true })); m.renderOrder = 3;     // (after the clouds, so you always see the rings)
       m.position.copy(pos); m.lookAt(next); m.visible = false; t.group.add(m);
       list.push({ pos, mesh: m, kind, size: kind === 'gold' || p.id === 'legs' ? 1 : 1.35, state: 'wait', pop: 0, dir: next.clone().sub(pos).normalize() });
     };
@@ -241,15 +241,11 @@ SD.World = (function () {
     }
     many(new THREE.CylinderGeometry(0.9, 1.1, 8, 5), sticks);
     many(new THREE.ConeGeometry(5.5, 16, 7), tops);
-    // clouds: groups of white balls
-    const puffs = [];
+    // (there were white balls here as clouds. Now we have real clouds: see sky.js. We still roll the same dice, so the rest of the island stays the same)
     for (let i = 0; i < 45; i++) {
-      const a = rnd() * 7, d = 500 + rnd() * 3300, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 950 + rnd() * 500;
-      for (let k = 0; k < 5; k++) { const s = 35 + rnd() * 55; puffs.push({ x: x + (rnd() - 0.5) * 190, y: y + (rnd() - 0.5) * 24, z: z + (rnd() - 0.5) * 110, sx: s * 1.4, sy: s * 0.55, sz: s, color: '#ffffff' }); }
+      for (let k = 0; k < 3; k++) rnd();
+      for (let k = 0; k < 20; k++) rnd();
     }
-    const cm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }), puffs.length), o = new THREE.Object3D();
-    puffs.forEach((p, i) => { o.position.set(p.x, p.y, p.z); o.scale.set(p.sx, p.sy, p.sz); o.updateMatrix(); cm.setMatrixAt(i, o.matrix); });
-    cm.frustumCulled = false; cur.group.add(cm);
     // hot air balloons: bounce on them!
     [[-600, 620, 300, '#ff4f6d'], [700, 520, 300, '#5b7cfa'], [500, 700, -900, '#ffb703'], [-1700, 560, -300, '#8a5cff'], [-500, 480, 1500, '#00b894'], [1000, 640, 1500, '#ff7a1a']].forEach(([x, y, z, c]) => {
       const g = new THREE.Group();

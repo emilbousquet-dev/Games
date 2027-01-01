@@ -7,7 +7,7 @@ SD.Player = (function () {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
   const plane = { pos: new THREE.Vector3(), yaw: 0, turn: 0 };
   let state = 'plane', yaw = 0, turn = 0, dive = 0, open = 0, timer = 0, water = false, run = 0, topSpeed = 0, dropTime = 0, trailT = 0;
-  let rig, body, canopy, shadow, marker, planeMesh, prop, parts = {};
+  let rig, body, you, canopy, shadow, marker, planeMesh, prop; const BIG = 1.08;
   const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
   const fwd = () => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
@@ -23,22 +23,8 @@ SD.Player = (function () {
     const pill = (r, len, m, x, y, z, parent, sx, sz) => { const o = put(new THREE.CapsuleGeometry(r, len, 8, 20), m, x, y, z, parent); o.scale.set(sx || 1, 1, sz || 1); return o; };
     // a box with round edges
     const soft = (w, h, d, m, x, y, z, parent, r = 0.09) => { const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.absarc(a, b, r, 0, 1.571); s.absarc(-a, b, r, 1.571, 3.142); s.absarc(-a, -b, r, 3.142, 4.712); s.absarc(a, -b, r, 4.712, 6.283); const g = new THREE.ExtrudeGeometry(s, { depth: d - r, bevelSize: r * 0.5, bevelThickness: r * 0.5, bevelSegments: 4, curveSegments: 6 }); g.translate(0, 0, -(d - r) / 2); return put(g, m, x, y, z, parent); };
-    const orange = suit('#ff6a10'), navy = suit('#1f2c4a'), black = suit('#20242c'), white = gloss('#f4f5f7'), strap = suit('#14181f');
-    // body: chest, belly, shoulders, collar and the colored stripes of the suit
-    pill(0.33, 0.42, orange, 0, 0.2, 0, body, 1.16, 0.74); pill(0.29, 0.16, navy, 0, -0.16, 0, body, 1.18, 0.78); for (const q of [-1, 1]) { put(new THREE.SphereGeometry(0.17, 16, 12), orange, q * 0.4, 0.5, 0); const st = soft(0.075, 0.95, 0.05, strap, q * 0.19, 0.24, 0.25, body, 0.02); st.rotation.x = -0.05; }
-    soft(0.5, 0.07, 0.05, strap, 0, 0.36, 0.28, body, 0.02); soft(0.12, 0.1, 0.05, gloss('#c8ced6', 0.3), 0, 0.36, 0.31, body, 0.02); put(new THREE.CylinderGeometry(0.15, 0.19, 0.16, 18), black, 0, 0.68, 0);
-    // backpack with the parachute inside
-    soft(0.58, 0.82, 0.28, black, 0, 0.2, -0.36); soft(0.48, 0.32, 0.12, navy, 0, 0.36, -0.52); soft(0.48, 0.26, 0.1, suit('#ff3ea5'), 0, 0.0, -0.51); put(new THREE.SphereGeometry(0.05, 10, 8), gloss('#e23b2e'), 0.33, -0.14, -0.34);
-    // helmet with a shiny visor
-    const head = put(new THREE.SphereGeometry(0.34, 32, 24), white, 0, 0.98, 0); head.scale.set(0.96, 1.06, 1.08); const visor = put(new THREE.SphereGeometry(0.345, 32, 16, Math.PI / 2 - 1.05, 2.1, 1.12, 0.78), new THREE.MeshStandardMaterial({ color: '#16243c', roughness: 0.06, metalness: 0.65 }), 0, 0.98, 0.012); visor.scale.set(0.98, 1.06, 1.1);
-    const band = put(new THREE.TorusGeometry(0.335, 0.022, 8, 40), gloss('#ff6a10'), 0, 1.06, 0); band.rotation.x = Math.PI / 2; band.scale.set(0.95, 1.06, 1); box(0.09, 0.08, 0.13, black, 0, 1.37, 0.05);
-    const limb = (x, y, len, m, tip, r, foot) => {
-      const g = new THREE.Group(); g.position.set(x, y, 0); body.add(g); pill(r, len * 0.36, m, 0, -len * 0.24, 0, g); pill(r * 0.86, len * 0.38, m, 0, -len * 0.7, 0, g); put(new THREE.SphereGeometry(r * 0.98, 14, 10), black, 0, -len * 0.48, 0.015, g);
-      const cuff = put(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.07, 16), black, 0, -len * 0.9, 0, g); cuff.scale.z = 1; if (foot) { soft(0.2, 0.17, 0.42, tip, 0, -len - 0.02, 0.09, g, 0.06); soft(0.21, 0.05, 0.44, black, 0, -len - 0.12, 0.09, g, 0.02); } else { const h = put(new THREE.SphereGeometry(0.115, 14, 10), tip, 0, -len, 0.01, g); h.scale.set(0.85, 1.2, 0.7); pill(0.035, 0.07, tip, x > 0 ? -0.09 : 0.09, -len + 0.03, 0.03, g); }
-      return g;
-    };
-    parts = { aL: limb(0.46, 0.54, 0.8, orange, black, 0.125), aR: limb(-0.46, 0.54, 0.8, orange, black, 0.125), lL: limb(0.19, -0.3, 0.92, navy, white, 0.155, true), lR: limb(-0.19, -0.3, 0.92, navy, white, 0.155, true) };
-    body.scale.setScalar(1.15);
+    const black = suit('#20242c');
+    you = SD.buildYou(); body.add(you.group); body.scale.setScalar(BIG);
 
     // the parachute: 9 cells full of air, sewn together, and thin strings
     canopy = new THREE.Group(); rig.add(canopy);
@@ -47,8 +33,13 @@ SD.Player = (function () {
     for (const up of [true, false]) { const base = vp.length / 3, n = CELLS * SUB; for (let i = 0; i <= n; i++) for (let j = 0; j <= CH; j++) { vp.push(...wingAt(i / n, j / CH, up)); } for (let i = 0; i < n; i++) for (let j = 0; j < CH; j++) { const a = base + i * (CH + 1) + j, b = a + CH + 1; if (up) vi.push(a, b, a + 1, b, b + 1, a + 1); else vi.push(a, a + 1, b, b, a + 1, b + 1); } }
     let wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); wg.setIndex(vi); wg.computeVertexNormals(); wg = wg.toNonIndexed();
     for (let i = 0; i < wg.attributes.position.count; i++) { const tri = Math.floor(i / 6) % (CELLS * SUB * CH), cell = Math.floor(tri / (SUB * CH)), row = tri % CH, k = cell % 2 || row === 1 || row === 2 ? snow : pink; vc.push(k.r, k.g, k.b); } wg.setAttribute('color', new THREE.Float32BufferAttribute(vc, 3));
-    canopy.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62, emissive: '#331018', emissiveIntensity: 0.25 })));
-    for (let i = 0; i <= CELLS; i++) for (const t of [0.06, 0.36, 0.66, 0.95]) { const q = wingAt(i / CELLS, t, false), sx = Math.sign(q[0]) * 0.36; strings.push(...q, sx + q[0] * 0.05, 1.9, 0, sx + q[0] * 0.05, 1.9, 0, sx, 0.8, 0); }
+    const silk = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 });      // thin cloth: sunlight shines through it, so the inside glows
+    silk.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * 0.19 * max(0.0, 0.25 - dot(normal, directionalLights[0].direction));'); };
+    canopy.add(new THREE.Mesh(wg, silk));
+    for (let i = 0; i <= CELLS; i++) for (const t of [0.06, 0.36, 0.66, 0.95]) { const q = wingAt(i / CELLS, t, false), sx = Math.sign(q[0]) * 0.30; strings.push(...q, sx + q[0] * 0.012, 1.36, t < 0.5 ? 0.07 : -0.07); }
+    // the four strong straps between your shoulders and the strings
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const from = new THREE.Vector3(a * 0.135, 0.575, b * 0.035 - 0.02), to = new THREE.Vector3(a * 0.30, 1.37, b * 0.07), o = put(new THREE.BoxGeometry(0.042, from.distanceTo(to), 0.008), black, (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2, canopy); o.rotation.z = -a * Math.atan2(0.165, 0.795); o.rotation.x = b * 0.04; }
+    you.flat(canopy.children[0]);
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strings, 3));
     canopy.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#e8ebf0', transparent: true, opacity: 0.75 })));
 
@@ -182,29 +173,24 @@ SD.Player = (function () {
     }
   }
 
-  // ---------- the look: poses and leaning ----------
-  const pose = { lean: 0, roll: 0, arm: 0, armF: 0, leg: 0, swing: 0 };
+  // ---------- the look: poses and leaning (the poses themselves are in you.js) ----------
+  const pose = { lean: 0, roll: 0, swing: 0, up: 1.3, w: 0, s: 0 }; let was_ = '';
   function draw(dt, time, inp) {
-    const sp = vel.length(), d = (k, to, r) => { pose[k] = near(pose[k], to, r, dt); };
-    let sy = 1;
+    const sp = vel.length(), d = (k, to, r) => { pose[k] = near(pose[k], to, r, dt); }, hips = you.hipsUp * BIG;
+    let want; d('w', Math.max(0, inp.y), 8); d('s', Math.max(0, -inp.y), 8);
     if (state === 'drop') {
-      const flap = Math.sin(time * 38) * 0.05 * U.clamp(sp / 60, 0, 1.4);   // the wind shakes your arms
-      d('lean', Math.PI / 2 + (inp.y > 0 ? inp.y * 0.35 : inp.y * 0.4) * (1 - dive) + dive * 1.15, 7);
-      d('roll', turn * 0.75, 9); d('arm', U.lerp(inp.y > 0 ? 0.75 : 2.0, 0.12, dive) + flap, 9); d('armF', 0, 9); d('leg', U.lerp(0.5, 0.06, dive) - flap, 9); d('swing', 0, 9);
+      d('lean', Math.PI / 2 + (pose.w * 0.35 - pose.s * 0.4) * (1 - dive) + dive * 1.15, 7); d('roll', turn * 0.75, 9); d('swing', 0, 9); d('up', 1.3, 6);
+      want = { pose: [['arch', (1 - dive) * (1 - pose.w) * (1 - pose.s) + 0.001], ['track', pose.w * (1 - dive)], ['brake', pose.s * (1 - dive)], ['dive', dive]], lean: -turn * 0.55 * (1 - dive), shake: U.clamp(sp / 70, 0, 1.3), rate: 8 };
     } else if (state === 'chute') {
-      d('lean', 0.05, 4); d('roll', turn * 0.62, 4); d('arm', 2.7 - Math.max(0, -inp.y) * 1.3, 8); d('armF', 0, 8); d('leg', 0.12, 5);
-      d('swing', U.clamp((-vel.y - 6) * 0.03, -0.25, 0.35) - (1 - open) * 0.5, 4);
-    } else if (state === 'splat') { pose.lean = Math.PI / 2; pose.roll = 0; pose.arm = 1.9; pose.leg = 0.7; pose.swing = 0; sy = 0.22; }
+      d('lean', 0.05, 4); d('roll', turn * 0.62, 4); d('swing', U.clamp((-vel.y - 6) * 0.03, -0.25, 0.35) - (1 - open) * 0.5, 4); d('up', 1.3, 6);
+      want = { pose: [['chute', 1 - pose.s * 0.9], ['pull', pose.s * 0.9]], lean: -turn * 0.5, shake: 0.22, rate: 6 };
+    } else if (state === 'splat') { pose.lean = Math.PI / 2; pose.roll = 0; pose.swing = 0; pose.up = 0.2; want = { pose: [['flat', 1]], rate: 20 }; }
     else {
-      d('lean', state === 'ground' ? Math.hypot(vel.x, vel.z) * 0.014 : 0, 9); d('roll', 0, 9); d('swing', 0, 9);
-      d('arm', state === 'plane' ? 1.5 + Math.sin(time * 3) * 0.1 : water ? 1.6 : 0.12, 9); d('leg', state === 'plane' ? 0.35 : 0.04, 9);
+      const v = Math.hypot(vel.x, vel.z), wet = water && state === 'ground'; d('roll', 0, 9); d('swing', 0, 9); d('up', wet ? hips - 1.0 : hips, 12);
+      d('lean', state === 'plane' ? 0 : wet ? 0.5 : v * 0.014, 9); want = state === 'plane' ? { pose: [['surf', 1]], lean: Math.sin(time * 1.7) * 0.12 + plane.turn * 0.3, shake: 0.5, rate: 6 } : wet ? { pose: [['swim', 1]], lean: Math.sin(time * 5) * 0.3, rate: 6 } : { run, speed: v, rate: 14 };
     }
-    const stride = state === 'ground' && Math.hypot(vel.x, vel.z) > 0.6 ? Math.sin(run * 0.85) * 0.9 : 0;
-    parts.aL.rotation.set(-stride, 0, pose.arm); parts.aR.rotation.set(stride, 0, -pose.arm);
-    parts.lL.rotation.set(stride, 0, pose.leg); parts.lR.rotation.set(-stride, 0, -pose.leg);
-    rig.position.set(pos.x, pos.y + (state === 'splat' ? 0.3 : 1.5) - (water && state === 'ground' ? 1.1 : 0), pos.z);
-    rig.rotation.set(pose.swing, yaw, pose.roll); rig.scale.set(sy < 1 ? 1.25 : 1, sy, sy < 1 ? 1.25 : 1);
-    body.rotation.x = pose.lean;
+    you.update(dt, { ...want, time, snap: was_ === '' }); was_ = state;
+    rig.position.set(pos.x, pos.y + pose.up, pos.z); rig.rotation.set(pose.swing, yaw, pose.roll); body.rotation.x = pose.lean;
     canopy.visible = state === 'chute';
     if (canopy.visible) { const o = 1 - Math.pow(1 - open, 3), pop = 1 + Math.sin(open * Math.PI) * 0.18; canopy.scale.set((0.1 + o * 0.9) * pop, 0.4 + o * 0.6, 0.15 + o * 0.85); }
 
@@ -213,7 +199,8 @@ SD.Player = (function () {
     if (state === 'plane') rig.rotation.z = plane.turn * 0.4;
 
     const fl = W().floorAt(pos.x, pos.z, pos.y), high = pos.y - fl.y;
-    shadow.visible = state !== 'plane' && high < 500; shadow.position.set(pos.x, fl.y + 0.15, pos.z); shadow.scale.setScalar(1 + Math.min(high, 300) * 0.03);
+    you.shadow(fl.y, state === 'plane' ? 0 : 1 - U.smooth(25, 110, high));
+    shadow.visible = state !== 'plane' && high < 500 && high > 20; shadow.material.opacity = 0.35 * U.smooth(20, 60, high); shadow.position.set(pos.x, fl.y + 0.15, pos.z); shadow.scale.setScalar(1 + Math.min(high, 300) * 0.03);
     marker.visible = state === 'chute' && open === 1;
     if (marker.visible && (trailT -= dt) < 0) {
       trailT = 0.05;                                         // walk along your path until it touches something

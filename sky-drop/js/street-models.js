@@ -123,38 +123,6 @@ SD.StreetModels = function () {
   const cars = {}; for (const [id, c] of Object.entries(CARS)) cars[id] = { ...c, shapes: [0, 1, 2].map((l) => carShape(c, l)), paint: carPaint(c) };
 
   // ---------- people ----------
-  function person(dress, far) {
-    const b = basket(), SKIN = 0, HAIR = 1, TOP = 2, LEGS = 3, SHOE = 4, S = far ? 4 : 7, S2 = far ? 5 : 10;       // extra = [what, which way it swings, where it turns, -]
-    for (const s of [-1, 1]) {
-      const leg = [LEGS, s, 0.92, 0], arm = [TOP, -s, 1.42, 1];
-      b.tube([[s * 0.09, 0.08, 0, 0.045, 0.052], [s * 0.092, 0.48, 0.012, 0.058, 0.066], [s * 0.088, 0.92, 0, 0.088, 0.1]], S, dress ? [SKIN, s, 0.92, 0] : leg, 0); b.tube([[s * 0.095, 0, 0.045, 0.045, 0.13], [s * 0.095, 0.05, 0.04, 0.047, 0.125], [s * 0.095, 0.11, 0.0, 0.045, 0.06]], S, [SHOE, s, 0.92, 0]);
-      b.tube([[s * 0.22, 1.13, 0.0, 0.036, 0.04], [s * 0.198, 1.3, 0, 0.045, 0.05], [s * 0.168, 1.41, 0, 0.056, 0.062], [s * 0.145, 1.455, 0, 0.03, 0.04]], S, arm, 2); b.tube([[s * 0.228, 0.9, 0.05, 0.028, 0.032], [s * 0.22, 1.13, 0.0, 0.035, 0.038]], S, dress ? [SKIN, -s, 1.42, 1] : arm, 0); b.tube([[s * 0.228, 0.8, 0.065, 0.018, 0.026], [s * 0.228, 0.86, 0.058, 0.026, 0.036], [s * 0.228, 0.91, 0.05, 0.022, 0.028]], far ? 3 : 5, [SKIN, -s, 1.42, 1]);
-    }
-    if (dress) b.tube([[0, 0.5, 0, 0.235, 0.2], [0, 0.72, 0, 0.2, 0.165], [0, 0.96, 0, 0.165, 0.12]], S2, [LEGS, 0, 0, 0], 1);
-    b.tube([[0, 0.86, 0, 0.155, 0.112], [0, 0.98, 0, 0.158, 0.11], [0, 1.1, 0, dress ? 0.128 : 0.15, 0.098], [0, 1.28, 0.008, 0.178, 0.12], [0, 1.4, 0, 0.18, 0.105], [0, 1.48, -0.005, 0.085, 0.07]], S2, [TOP, 0, 0, 0]);
-    b.tube([[0, 1.45, 0, 0.052, 0.052], [0, 1.57, 0.008, 0.047, 0.05]], S, [SKIN, 0, 0, 0], 0);
-    const ball = (y, z, rx, ry, rz, from, to, e) => { const r = []; const n = far ? 3 : 6; for (let i = 0; i <= n; i++) { const a = mix(from, to, i / n); r.push([0, y + Math.sin(a) * ry, z, Math.max(0.002, Math.cos(a) * rx), Math.max(0.002, Math.cos(a) * rz)]); } b.tube(r, far ? 5 : 9, e, 0); };
-    ball(1.655, 0.012, 0.074, 0.112, 0.092, -1.55, 1.55, [SKIN, 0, 0, 0]); ball(1.688, -0.016, 0.087, 0.098, 0.100, 0.12, 1.55, [HAIR, 0, 0, 0]);
-    b.tube(dress ? [[0, 1.38, -0.075, 0.075, 0.04], [0, 1.55, -0.06, 0.085, 0.055], [0, 1.7, -0.035, 0.084, 0.075]] : [[0, 1.6, -0.045, 0.066, 0.055], [0, 1.7, -0.03, 0.084, 0.078]], far ? 4 : 8, [HAIR, 0, 0, 0], 1);
-    return b.geometry();
-  }
-  const skinMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  skinMat.onBeforeCompile = (s) => {        // "who" = [where in the step, how big the steps are, a number that picks the clothes, cheering]
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra, who; varying vec2 vWhat; varying vec3 vC;').replace('#include <beginnormal_vertex>', `
-      float turnBy = sin(who.x) * who.y * extra.y * (extra.w > 0.5 ? 0.5 : extra.x < 0.5 ? 0.36 : 0.6) + (extra.w > 0.5 ? who.w * (2.55 + 0.35 * sin(who.x * 2.0 + extra.y)) * -1.0 : 0.0), cs = cos(turnBy), sn = sin(turnBy); vec3 objectNormal = vec3(normal.x, normal.y * cs - normal.z * sn, normal.y * sn + normal.z * cs);`).replace('#include <begin_vertex>', `
-      vec3 transformed = position; if (extra.y != 0.0) { float yy = position.y - extra.z; transformed.y = extra.z + yy * cs - position.z * sn; transformed.z = yy * sn + position.z * cs; } transformed.y += abs(cos(who.x)) * who.y * 0.035 + who.w * abs(sin(who.x)) * 0.12; vWhat = vec2(extra.x, who.z); vC = position;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vWhat; varying vec3 vC; ${HD.NOISE}
-      vec3 cloth(float r) { return r < 0.16 ? vec3(0.02, 0.022, 0.03) : r < 0.30 ? vec3(0.75, 0.74, 0.70) : r < 0.42 ? vec3(0.05, 0.09, 0.22) : r < 0.52 ? vec3(0.22, 0.22, 0.23) : r < 0.60 ? vec3(0.45, 0.04, 0.05) : r < 0.68 ? vec3(0.50, 0.36, 0.20) : r < 0.75 ? vec3(0.10, 0.22, 0.12) : r < 0.82 ? vec3(0.70, 0.42, 0.06) : r < 0.89 ? vec3(0.55, 0.20, 0.28) : r < 0.95 ? vec3(0.16, 0.36, 0.52) : vec3(0.60, 0.55, 0.42); }`).replace('#include <color_fragment>', `#include <color_fragment>
-      float id = floor(vWhat.y + 0.5), s1 = h21(vec2(id, 1.7)), s2 = h21(vec2(id, 5.3)), s3 = h21(vec2(id, 8.9)), w = vWhat.x; vec3 k;
-      vec3 skin = s3 < 0.55 ? vec3(0.62, 0.38, 0.27) : s3 < 0.75 ? vec3(0.45, 0.25, 0.15) : s3 < 0.9 ? vec3(0.22, 0.11, 0.06) : vec3(0.10, 0.045, 0.025);
-      if (w < 0.5) { k = skin; if (vC.y > 1.64 && vC.z > 0.07 && abs(abs(vC.x) - 0.03) < 0.012 && abs(vC.y - 1.665) < 0.009) k = vec3(0.02); }
-      else if (w < 1.5) k = s3 > 0.75 ? vec3(0.015) : s1 < 0.4 ? vec3(0.05, 0.028, 0.016) : s1 < 0.65 ? vec3(0.02) : s1 < 0.82 ? vec3(0.38, 0.24, 0.10) : s1 < 0.92 ? vec3(0.42) : vec3(0.28, 0.08, 0.03);
-      else if (w < 2.5) { k = cloth(s1); if (s2 > 0.8) k = mix(k, vec3(0.8), step(0.5, fract(vC.y * 13.0))); }
-      else if (w < 3.5) k = s2 < 0.5 ? vec3(0.035, 0.06, 0.14) : s2 < 0.75 ? vec3(0.025) : cloth(fract(s2 * 7.0)) * 0.8;
-      else k = s2 < 0.4 ? vec3(0.7) : vec3(0.03);
-      diffuseColor.rgb = k;`);
-  };
-
   // ---------- lamps, benches, traffic lights, metro signs, chimneys ----------
   const lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b, 0]; }, IRON = lin('#26332d'), GLOW = lin('#f4ead0'), WOOD = lin('#3f6b4a'), GREY = lin('#6d7275');
   const props = {}, thing = (name, ...makers) => { props[name] = makers.map((f) => { const b = basket(); f(b); return b.geometry('', true); }); };
@@ -204,5 +172,5 @@ SD.StreetModels = function () {
     const wall = lin('#e6dfcd'), glass = lin('#26363f'); b.box(-2.5, 2.5, 1.5, 2.7, -8, 12, wall); b.box(-2.6, 2.6, 2.7, 2.8, -8.2, 12.2, lin('#5b7a5c')); for (let z = -6.8; z < 11.5; z += 2.1) for (const s of [-1, 1]) b.box(s * 2.5 - 0.03, s * 2.5 + 0.03, 1.85, 2.4, z, z + 1.1, glass);
     b.box(-1.9, 1.9, 1.5, 4.0, -15.5, -11, wall); b.box(-1.95, 1.95, 2.8, 3.6, -15.3, -10.95, glass); b.box(-2.2, 2.2, 4.0, 4.12, -15.9, -10.6, lin('#7a2f22')); for (let i = 0; i < 9; i++) { const x = (i % 3 - 1) * 1.6, z = -4 + i * 1.7; b.box(x - 0.3, x + 0.3, 2.8, 3.1, z - 0.3, z + 0.3, lin('#8a4a2c')); b.tube([[x, 3.1, z, 0.34], [x, 3.45, z, 0.42], [x, 3.75, z, 0.2]], 6, lin('#4d7337')); }
   });
-  return { cars, paintColor, person: [person(false), person(true), person(false, true), person(true, true)], skinMat, props, propMat };
+  return { cars, paintColor, props, propMat };
 };

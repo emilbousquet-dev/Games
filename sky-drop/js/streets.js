@@ -193,16 +193,17 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf }) {
 
   // ---------- people ----------
   const PEOPLE = [], FOLK = matchMedia('(pointer: coarse)').matches ? 80 : 170, FANS = 64; let cheer = 0;
-  const crowds = SHAPES.person.map((g) => { const m = new THREE.InstancedMesh(g.clone(), SHAPES.skinMat, FOLK + FANS); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.who = new THREE.InstancedBufferAttribute(new Float32Array((FOLK + FANS) * 4), 4); m.who.setUsage(THREE.DynamicDrawUsage); m.geometry.setAttribute('who', m.who); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; map.group.add(m); return m; });
-  for (let i = 0; i < FOLK; i++) PEOPLE.push({ id: i, live: false, near: false, road: null, next: null, s: 0, dir: 1, side: 1, v: 1.1 + R() * 0.6, x: 0, z: 0, y: 0, turn: 0, step: R() * 6, seed: 1 + i, size: 0.93 + R() * 0.13, girl: R() < 0.48 ? 1 : 0 });
-  for (let i = 0; i < FANS; i++) { const a = i / FANS * 6.2832 + R() * 0.07, r = 33.9 + R() * 1.5; PEOPLE.push({ id: i, fan: true, live: true, near: false, x: PADS[0][0] + Math.sin(a) * r, z: PADS[0][1] + Math.cos(a) * r, y: 1.5, turn: a + Math.PI + (R() - 0.5) * 0.5, step: R() * 6, seed: 400 + i, size: R() < 0.2 ? 0.68 : 0.93 + R() * 0.13, girl: R() < 0.5 ? 1 : 0, keen: 4 + R() * 3 }); }       // your fans on the edge of the first target!
+  const folks_ = []; SD.People.load((k) => { SD.People.meshes(k, 40, map.group); folks_.push(k); });          // 21 different real people (see people.js)
+  const someone = (c) => { const l = folks_.filter((k) => k.ready); c.kind = l.length > (matchMedia('(pointer: coarse)').matches ? 7 : 15) ? l[Math.floor(R() * l.length)] : null; c.pick = l.length; };
+  for (let i = 0; i < FOLK; i++) PEOPLE.push({ id: i, live: false, near: false, road: null, next: null, s: 0, dir: 1, side: 1, v: 1.1 + R() * 0.6, x: 0, z: 0, y: 0, turn: 0, step: R() * 6, seed: 1 + i, size: 0.96 + R() * 0.07 });
+  for (let i = 0; i < FANS; i++) { const a = i / FANS * 6.2832 + R() * 0.07, r = 33.9 + R() * 1.5; PEOPLE.push({ id: i, fan: true, live: true, near: false, x: PADS[0][0] + Math.sin(a) * r, z: PADS[0][1] + Math.cos(a) * r, y: 1.5, turn: a + Math.PI + (R() - 0.5) * 0.5, step: R() * 6, seed: 400 + i, size: 0.96 + R() * 0.07, keen: 0.9 + R() * 0.25 }); }       // your fans on the edge of the first target!
   function step1(c) { const r = c.road, o = along(r, c.dir > 0 ? c.s : r.L - c.s), w = (r.kind < 6 ? r.W / 2 + 1.0 + (c.id % 4) * 0.22 : r.kind === 6 ? 0.5 + (c.id % 3) * 0.4 : 0.4) * c.side; return [o.x - o.dz * c.dir * w, o.z + o.dx * c.dir * w]; }
   function stroll(dt, p, reach) {
     for (const c of PEOPLE) {
-      const far = Math.hypot(c.x - p.x, c.z - p.z); c.near = far < reach; if (c.fan) { c.step += dt * c.keen * (cheer > 0.02 ? 1 : 0.0); continue; }
-      if (!c.live) continue; if (far > reach + 30) { c.live = false; continue; }
+      const far = Math.hypot(c.x - p.x, c.z - p.z); c.near = far < reach; if (!c.kind || (c.fan && c.pick < 9 && far > 250)) someone(c); if (c.fan) { c.step += dt * c.keen; continue; }
+      if (!c.live) { c.kind = null; continue; } if (far > reach + 30) { c.live = false; continue; }
       c.s += c.v * dt; if (c.s > c.road.L) { if (!c.next) { c.dir = -c.dir; c.s = 0; } else { c.s = 0; c.road = c.next[0]; c.dir = c.next[1]; } c.next = choose(c, c.road, c.dir, true); }
-      const [gx, gz] = step1(c), dx = gx - c.x, dz = gz - c.z, l = Math.hypot(dx, dz), go = Math.min(l, c.v * 1.25 * dt); if (l > 0.02) { const t = Math.atan2(dx, dz); let q = t - c.turn; q = Math.atan2(Math.sin(q), Math.cos(q)); c.turn += q * Math.min(1, dt * 5); c.x += dx / l * go; c.z += dz / l * go; } if (l > 9) c.s = Math.max(0, c.s - c.v * dt); c.step += go * 3.9; c.y += ((c.road.deck ? 1.52 : 0) - c.y) * Math.min(1, dt * 5);
+      const [gx, gz] = step1(c), dx = gx - c.x, dz = gz - c.z, l = Math.hypot(dx, dz), go = Math.min(l, c.v * 1.25 * dt); if (l > 0.02) { const t = Math.atan2(dx, dz); let q = t - c.turn; q = Math.atan2(Math.sin(q), Math.cos(q)); c.turn += q * Math.min(1, dt * 5); c.x += dx / l * go; c.z += dz / l * go; } if (l > 9) c.s = Math.max(0, c.s - c.v * dt); c.step += go / ((c.kind ? c.kind.walk.far : 1.4) * c.size); c.y += ((c.road.deck ? 1.52 : 0) - c.y) * Math.min(1, dt * 5);
     }
   }
 
@@ -235,9 +236,13 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf }) {
     for (const id of TYPES) for (const m of drivers[id]) m.count = 0;
     if (on) for (const c of CARS) if (c.live) { const far = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z), m = drivers[c.type][far < 60 ? 0 : far < 170 ? 1 : 2], i = m.count; if (i >= ROOM * 2) continue; m.count++; put(m, i, c.x, c.y, c.z, c.turn, 1); m.instanceColor.setXYZ(i, c.color.r, c.color.g, c.color.b); if (far < 420) { const w = SHAPES.cars[c.type]; dot(c.x, c.z, c.turn, w.W * 1.3, w.L * 1.14, w.style ? 2 : 1.3); } }
     for (const id of TYPES) for (const m of drivers[id]) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.updateRange.count = m.count * 16; m.instanceMatrix.needsUpdate = true; m.instanceColor.updateRange.count = m.count * 3; m.instanceColor.needsUpdate = true; } }
-    for (const m of crowds) m.count = 0;
-    if (p.y < 320) for (const c of PEOPLE) if (c.live && c.near) { const m = crowds[c.girl + (Math.hypot(c.x - p.x, p.y, c.z - p.z) > 45 ? 2 : 0)], i = m.count++; put(m, i, c.x, c.y, c.z, c.turn, c.size); m.who.setXYZW(i, c.step, c.fan ? 0 : 1, c.seed, c.fan ? cheer : 0); dot(c.x, c.z, 0.3, 0.75, 1.1, 1.3); }
-    for (const m of crowds) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = true; m.who.needsUpdate = true; } }
+    for (const k of folks_) for (const m of k.meshes) m.count = 0;
+    if (p.y < 320) for (const c of PEOPLE) if (c.live && c.near && c.kind) {
+      const far = Math.hypot(c.x - p.x, p.y - c.y, c.z - p.z), k = c.kind; let l = far < 17 ? 0 : far < 55 ? 1 : 2; if (k.meshes[l].count >= k.meshes[l].room) l++; const m = k.meshes[l]; if (!m || m.count >= m.room) continue;
+      const i = m.count++, f = (q, t) => q.row + (t - Math.floor(t)) * q.n; put(m, i, c.x, c.y, c.z, c.turn, c.size); if (c.fan) m.who.setXYZW(i, f(k.idle, c.step / k.idle.secs), f(k.cheer, c.step / k.cheer.secs), cheer, c.seed); else m.who.setXYZW(i, f(k.walk, c.step), 0, 0, c.seed);
+      if (l > 1) dot(c.x, c.z, 0.3, 0.75, 1.1, 1.3);
+    }
+    for (const k of folks_) for (const m of k.meshes) { m.visible = m.count > 0; if (m.flat) { m.flat.visible = m.visible; m.flat.count = m.count; } if (m.count) { m.instanceMatrix.updateRange.count = m.count * 16; m.instanceMatrix.needsUpdate = true; m.who.updateRange.count = m.count * 4; m.who.needsUpdate = true; } }
     shade.count = shades; shade.visible = shades > 0; if (shades) { shade.instanceMatrix.updateRange.count = shades * 16; shade.instanceMatrix.needsUpdate = true; }
   }
   // you can't walk through cars, lamps and chimneys (this only counts while you walk, never while you fly)
