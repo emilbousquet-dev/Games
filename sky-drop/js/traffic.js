@@ -166,6 +166,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       // other cars on my path
       for (const o of near) {
         const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.sin + dz * c.cos; if (f < (o.sin * c.sin + o.cos * c.cos > 0.5 ? 0 : -3) || dx * dx + dz * dz > (look + o.L) * (look + o.L)) continue;      // (two cars side by side: the one in front goes first)
+        if (c.v < 1 && o.v < 1 && dx * dx + dz * dz < 7 && !seen(c.x, c.z, 300)) { c.wait = 99; break; }       // inside another car? Then start again somewhere else, when nobody looks
         if (c.pass === o.id && clock < c.passT) continue;
         const n = o.L > 7 ? 3 : 1, e = o.L * 0.5 - o.W / 2; for (let q = -n; q <= n; q++) { const h = e * q / n, d = ahead(c, o.x + o.sin * h, o.z + o.cos * h, o.W / 2 + 0.12, c.d + 0.6, nose + look); if (d < 0) continue; first = Math.min(first, d); const room = d - o.W / 2 - 1.3 - nose, same = Math.max(0, o.v * (o.sin * c.sin + o.cos * c.cos)), v = Math.sqrt(Math.max(0, same * same + 2 * BRAKE * room)); if (room <= 0.05) { who = o; if (same < 0.5) stop = Math.min(stop, nose); want = Math.min(want, same * (room < -0.4 ? 0.5 : 0.8)); } else if (v < want) { want = v; who = o; } if (same < 0.5 && d - o.W / 2 - 1.3 < stop) { stop = d - o.W / 2 - 1.3; who = o; } }
       }
@@ -179,6 +180,8 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       c.v = Math.max(0, c.v + clamp(want - c.v, -8.5 * dt, 2.5 * dt)); let go = c.v * dt; if (stop < 1e8 && go > Math.max(0, room)) { go = Math.max(0, room); c.v = Math.min(c.v, 1); if (room <= 0.01) c.v = 0; }
       if (c.v < 0.25) c.wait += dt; else c.wait = Math.max(0, c.wait - dt * 2); c.block = c.v < 0.25 ? who : null; c.lead = who; c.d += go; if (go > 0 || !c.placed) { place(c); c.placed = true; }
       if (c.wait > 9 && who && who.wait > 5 && who.sin * c.sin + who.cos * c.cos < 0.6 && clock > (c.passT || 0) + 3) { c.pass = who.id; c.passT = clock + 4; }       // two cars wait for each other: squeeze past
+      if (c.wait > 1.5 && who && who.lead === c && who.v < 0.3 && clock > (c.passT || 0) + 3 && (c.x - who.x) * (c.sin + who.sin) + (c.z - who.z) * (c.cos + who.cos) > 0) { c.pass = who.id; c.passT = clock + 4; }       // two lanes become one, and both wait: the one in front goes
+      if (c.wait > 24) { const g = c.gates.find((e) => !e.ok); if (g && g.at - nose < 1) { leave(c, g); g.ok = true; g.jam.inside.push([c, g]); } }       // waited much too long at a crossroads: go! (it still stops for cars and people in front of it)
       // totally stuck for a long time? Start again somewhere else, but only when nobody looks
       if (c.wait > 16 && !(me && Math.hypot(me.x - c.x, me.z - c.z) < 12) && (c.wait > 60 || !seen(c.x, c.z, 260))) { forget(c); continue; }
       let deck = 0; for (const [a, b, k] of c.decks) if (k && c.d > a - 1 && c.d < b + 1) deck = 1.52; c.y += (deck - c.y) * Math.min(1, dt * 2.4); tidy(c);
@@ -232,7 +235,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   }
   function gone(c) { c.live = false; c.kind = null; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; } }
   // is it safe to step on the zebra? Wait until the cars stand still, or are far away
-  function safe(e) { for (const c of CARS) { if (!c.live) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d > 45) continue; const f = dx * c.sin + dz * c.cos, side = Math.abs(dx * c.cos - dz * c.sin); if (Math.abs(f) < c.L / 2 + 2.2 && side < e.W / 2 + 1) return false; if (f > 0 && side < e.W / 2 + 3 && c.v > 1 && f - c.L / 2 - 2 < c.v * 1.1 + c.v * c.v / 7) return false; } return true; }
+  function safe(e) { for (const c of CARS) { if (!c.live) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d > 45) continue; const f = dx * c.sin + dz * c.cos, side = Math.abs(dx * c.cos - dz * c.sin); if (Math.abs(f) < c.L / 2 + (c.v > 0.2 ? 2.2 : c.wait > 3 ? 0.4 : 1.2) && side < e.W / 2 + 1) return false; if (f > 0 && side < e.W / 2 + 3 && c.v > 1 && f - c.L / 2 - 2 < c.v * 1.1 + c.v * c.v / 7) return false; } return true; }
   const crowd = new Map(); let clock2 = 0;
   function stroll(dt, p, reach, me) {
     clock2 += dt; crowd.clear(); for (const c of PEOPLE) { c.near = Math.hypot(c.x - p.x, c.z - p.z) < reach; if (c.live && c.near) { const k = cellOf(c.x, c.z, 2); let l = crowd.get(k); if (!l) crowd.set(k, l = []); l.push(c); } }

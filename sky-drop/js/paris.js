@@ -29,7 +29,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     // u = how far along the wall, len = how long the wall is, tall = how high, id = which house (every house is a bit different)
     let tall = 0, id = 0, len = 0; const put = (x, y, z, k, a, b, e, u) => { pos.push(x, y, z); col.push(k[0], k[1], k[2], 255); nor.push(a * 127, b * 127, e * 127, 0); if (tall) info.push(Math.min(65535, (u || 0) * 20), len, tall, id); };
     return {
-      house(h, n) { tall = Math.round(h * 100); id = n % 997; },
+      house(h, n) { tall = Math.round(h * 100); id = n < 0 ? 999 - n : n % 997; },
       wall(ax, az, bx, bz, y0, y1, low, high) {
         let nx = bz - az, nz = ax - bx; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; len = Math.min(65535, l * 20);
         put(ax, y0, az, low, nx, 0, nz, 0); put(ax, y1, az, high, nx, 0, nz, 0); put(bx, y1, bz, high, nx, 0, nz, l); put(ax, y0, az, low, nx, 0, nz, 0); put(bx, y1, bz, high, nx, 0, nz, l); put(bx, y0, bz, low, nx, 0, nz, l);
@@ -199,6 +199,18 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
           float line = max(smoothstep(0.45 - w.x, 0.45 + w.x, f.x), smoothstep(0.36 - w.y, 0.36 + w.y, f.y)); line = mix(0.3, line, fade);
           vec3 tint = mix(vec3(0.05, 0.09, 0.12), vec3(0.12, 0.12, 0.11), pick2); diffuseColor.rgb = mix(tint * (0.7 + 0.8 * h21(id + seed) * fade), mix(vec3(0.42, 0.45, 0.47), vec3(0.62, 0.6, 0.56), pick2), line);
           shiny = (1.0 - line) * 0.85; bumpN = normalize(N0 + T * (h21(id) - 0.5) * 0.05 * fade + vec3(0.0, (h21(id + 5.0) - 0.5) * 0.04 * fade, 0.0));
+        } else if (seed > 999.5) {                                         // a famous building: stone columns, and tall windows with a round top. No shops!
+          float wu = length(ux) * 0.7 + 0.01, wy = length(uy) * 0.7 + 0.01, n = max(1.0, floor((H - 4.6) / 8.0 + 0.5)), L = (H - 4.6) / n, bays = floor(len / 4.8 + 0.5), W = len / max(bays, 1.0), X = (fract(clamp(u / len, 0.0, 0.9999) * max(bays, 1.0)) - 0.5) * W;
+          float ly = y - 2.2, row = clamp(floor(ly / L), 0.0, n - 1.0), up = L - 2.3; ly -= row * L;
+          float d = max(ly < up ? abs(X) - 1.0 : length(vec2(X, ly - up)) - 1.0, 1.3 - ly), aa = max(wu, wy); if (bays < 0.5 || y < 2.2 || y > H - 2.4 || W < 3.4) d = 9.0;
+          float win = 1.0 - smoothstep(-aa, aa, d), ring = (1.0 - smoothstep(0.26 - aa, 0.26 + aa, d)) * (1.0 - win), pil = bays < 0.5 ? 0.0 : smoothstep(W * 0.5 - 0.5 - wu, W * 0.5 - 0.5 + wu, abs(X)) * step(2.2, y) * step(y, H - 2.4);
+          float ledge = max(smoothstep(H - 2.4 - wy, H - 2.4 + wy, y) * (1.0 - smoothstep(H - 1.7 - wy, H - 1.7 + wy, y)), y > 2.2 && y < H - 2.4 ? 1.0 - smoothstep(0.34 - wy, 0.34 + wy, ly) : 0.0), under = y > H - 3.3 && y < H - 2.4 ? (y - H + 3.3) / 0.9 : 0.0;
+          float fine = 1.0 - smoothstep(0.08, 0.3, aa), rowS = floor(y / 0.55), joint = max(smoothstep(0.46, 0.49, abs(fract(y / 0.55) - 0.5)), smoothstep(0.475, 0.49, abs(fract(u / 1.3 + 0.5 * mod(rowS, 2.0)) - 0.5))) * fine * (1.0 - pil);
+          float rail = y > H - 1.5 ? smoothstep(0.2, 0.3, abs(fract(u / 0.55) - 0.5)) * step(y, H - 0.35) * (1.0 - smoothstep(0.15, 0.4, aa)) : 0.0;
+          vec3 stone_ = seed > 1000.5 ? vec3(0.70, 0.68, 0.62) : vec3(0.58, 0.50, 0.37); stone_ *= (0.84 + 0.14 * vnoise(vec2(u * 0.3, y * 0.15) + seed)) * (0.93 + 0.14 * vnoise(vec2(u, y) * 5.0)) * (1.0 - 0.28 * joint) * (1.0 + 0.10 * pil + 0.14 * ring + 0.16 * ledge) * (1.0 - 0.34 * under) * (1.0 - 0.45 * rail) * (0.86 + 0.14 * smoothstep(0.0, 5.0, y));
+          float bar = max(1.0 - smoothstep(0.045, 0.045 + wu, abs(X)), 1.0 - smoothstep(0.04, 0.04 + wy, abs(fract(ly / 1.5) - 0.5) * 1.5)) * fine, shade = smoothstep(-0.4, 0.0, d);
+          diffuseColor.rgb = mix(stone_, mix(vec3(0.045, 0.055, 0.065), vec3(0.34, 0.31, 0.26), bar) * (1.0 - 0.55 * shade), win); shiny = win * (1.0 - bar) * (1.0 - shade * 0.7) * 0.7;
+          float edge = (1.0 - smoothstep(0.0, 0.12 + wu, abs(abs(X) - W * 0.5 + 0.5))) * fine * step(0.01, pil + 0.5) * (1.0 - win); bumpN = normalize(N0 - T * sign(X) * edge * 0.5 * step(0.5, bays) + vec3(0.0, (1.0 - smoothstep(0.0, 0.2, abs(ly - 0.34))) * 0.5 * fine * (1.0 - win), 0.0));
         } else {
           bool big = H > 11.5 && H <= 45.0; float roofAt = big ? H - 4.4 : H, ay, sy = 1.0, floor_ = 0.0;
           if (big && y > roofAt) { ay = 16.3 + min(y - roofAt, 4.38); floor_ = 40.0; }
@@ -236,11 +248,22 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       f(r, h, close, q >> 1);
     }
   }
+  SD.famous = (p) => famous(p);      // (the chimneys want to know this too)
   const makeSolid = (t) => { if (t.solid) return; t.solid = true; shapesOf(t, (r, h) => addSolid(map, poly(r[0], 0, h, r.slice(1)))); };
+  // Is this one of the famous buildings? Then it has stone walls and no shops. (1 = warm stone, 2 = white stone)
+  const FAME = [['Panthéon', 1, 0], ['Église du Dôme', 1, 0], ['Opéra Garnier', 1, 0], ['Basilique du Sacré-Cœur', 2, 0], ['Pyramide du Louvre', 1, 170]].map(([n, k, far]) => [DATA.places[n][0], DATA.places[n][1], k, far]);
+  function famous(p) {
+    for (const [x, z, k, far] of FAME) {
+      if (Math.hypot(p[0] - x, p[1] - z) > 700) continue; let yes = false, close = 1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) yes = !yes; close = Math.min(close, Math.hypot(p[i] - x, p[i + 1] - z)); x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+      if (yes || (far && close < far && Math.hypot(x1 - x0, z1 - z0) > 90)) return k;       // the Louvre is the big palace around the pyramid
+    }
+    return 0;
+  }
   function makeMesh(t) {
     const pl = pile();
     shapesOf(t, (r, h, close, n) => {
-      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), n * 7 + Math.abs(Math.round(r[0][0])));
+      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; const star = famous(r[0]); pl.house(realOf(h), star ? -star : n * 7 + Math.abs(Math.round(r[0][0])));
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         pl.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, h, low, high);
       }
@@ -358,6 +381,10 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   const at = (n) => DATA.places[n], [sx, sz] = at('Basilique du Sacré-Cœur'), [ix, iz] = at('Église du Dôme'), [px, pz] = at('Panthéon'), [lx, lz] = at('Pyramide du Louvre');
   dome(sx, sz, 27, 11, '#fbf7ee', '#fffdf6', 18); for (const [a, b] of [[17, 0], [-17, 0], [0, 17], [0, -17]]) dome(sx + a, sz + b, 27, 5, '#fbf7ee', '#fffdf6', 7);
   dome(ix, iz, 27, 13.5, '#efe3c8', '#e8b93a', 24); dome(px, pz, 25, 12, '#ece2cc', '#aebbc4', 22);
+  {      // the Opéra: a flat green dome with a golden crown, and a green roof behind it
+    const [ox, oz] = at('Opéra Garnier'), y = 32.4, green = '#6f9c8b', gold = '#d9ab3a'; add(new THREE.CylinderGeometry(16.5, 16.5, 5, 32), '#dccfb2', ox, y + 2.5, oz); add(new THREE.CylinderGeometry(17.2, 17.2, 0.8, 32), '#ece2cc', ox, y + 5.2, oz); add(new THREE.SphereGeometry(16, 32, 10, 0, 7, 0, Math.PI / 2).scale(1, 0.5, 1), green, ox, y + 5.5, oz);
+    add(new THREE.CylinderGeometry(2.6, 3.2, 2.4, 16), gold, ox, y + 14, oz); add(new THREE.SphereGeometry(2.4, 16, 8, 0, 7, 0, Math.PI / 2), green, ox, y + 15.2, oz); add(new THREE.SphereGeometry(0.7, 12, 8), gold, ox, y + 18, oz); addSolid(map, { kind: 'cyl', x: ox, z: oz, r: 16.5, y0: 0, y1: y + 5.5 });
+  }
   const pyramid = add(new THREE.ConeGeometry(25, 21.6, 4), new THREE.MeshLambertMaterial({ color: '#bfe6f5', transparent: true, opacity: 0.8 }), lx, 10.8, lz); pyramid.rotation.y = 0.2 + Math.PI / 4;
 
   // ---------- on the river: the real bridges, and boats ----------

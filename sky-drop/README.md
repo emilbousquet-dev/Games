@@ -67,7 +67,7 @@ There are four different crashes: head first, on your tummy, in the water and ag
 
 - Fall into the volcano. 🌋
 - Land on a hot air balloon. 🎈
-- Find the Arc de Triomphe, Notre-Dame and the glass pyramid of the Louvre in Paris.
+- Find the Arc de Triomphe, Notre-Dame, the Opéra with its green dome and the glass pyramid of the Louvre in Paris.
 - Walk off the roof of the tower and open your parachute.
 - Run at the pigeons. 🐦
 - Every jump has one cloud right next to the rings. Fly through it! ☁️
