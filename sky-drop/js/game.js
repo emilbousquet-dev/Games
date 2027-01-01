@@ -58,7 +58,7 @@
   function center() { look.y = 0; if (P.state === 'ground' && !eyes) { C.yaw = P.yaw; } look.x = 0; }
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (menuOpen) { if (e.code === 'Escape' && started) closeMenu(); return; }
+    if (menuOpen) { if ((e.code === 'Escape' || e.code === 'KeyP') && started && !e.repeat) closeMenu(); return; }
     if (BIND[e.code]) { keys[BIND[e.code]] = true; e.preventDefault(); }
     if (e.repeat) return;
     if (e.code === 'Space') { pressMain = true; e.preventDefault(); }

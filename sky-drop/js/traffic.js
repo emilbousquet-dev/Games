@@ -76,6 +76,14 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     }
     return best;
   }
+  // look at the new part of the path: the sharper the bend, the slower the car
+  function bends(c, from) {
+    const dir = (i) => Math.atan2(c.px[i + 1] - c.px[i], c.pz[i + 1] - c.pz[i]); let mine = null;
+    for (let i = Math.max(1, from - 1); i < c.px.length - 1; i++) {
+      let a = i, b = i; while (a > 1 && c.pd[i] - c.pd[a] < 2.2) a--; while (b < c.px.length - 2 && c.pd[b] - c.pd[i] < 2.2) b++; let t = dir(b) - dir(a - 1); t = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); if (t < 0.12) continue;
+      const v = Math.max(2.6, Math.sqrt(4.2 * Math.max(3, Math.min(9, c.pd[b] - c.pd[a - 1])) / t)); if (v > 15) continue; if (mine && c.pd[i] - mine[1] < 2.5) { mine[1] = c.pd[i] + 1; mine[2] = Math.min(mine[2], v); } else c.slow.push(mine = [c.pd[i] - 1.5, c.pd[i] + 1, v]);
+    }
+  }
   function extend(c) {           // add the next street to the path
     const t = c.tail, nx = choose(c, t.road, t.dir); if (!nx) return false; const [r, dir] = nx, k = t.dir > 0 ? t.road.b : t.road.a, n = node(k), from = c.px.length, d0 = last(c.pd);
     const a = { ...lanePoint(t.road, t.dir, t.off, t.to) }, l = lanes(r)[dir > 0 ? 'go' : 'back'], out = along(r, dir > 0 ? 0 : r.L), ox = out.dx * dir, oz = out.dz * dir, cross = a.dx * oz - a.dz * ox, dot = a.dx * ox + a.dz * oz;       // cross > 0: turning right
@@ -90,7 +98,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       if (g && g.jam === n.jam && !g.ok) g.out = d1 + 0.5; else if (g && g.jam === n.jam) { g.out = d1 + 0.5; } else c.gates.push({ jam: n.jam, at: stop, out: d1 + 0.5, ok: false, key: (old.id * 2 + (t.dir > 0 ? 1 : 0)) * 4 + t.lane, rank: old.W > 20 ? 2 : old.kind < 3 ? 1 : 0, time: 0 });
     }
     addLane(c, r, dir, off, s0, Math.max(s0 + 0.1, s1)); c.slow.push([d0, last(c.pd), SPEED[r.kind] * c.keen]); c.decks.push([d0, last(c.pd), r.deck]); addZebras(c, r, from, (e) => (dir > 0 ? e.s : r.L - e.s) <= Math.max(s0 + 0.1, s1));
-    c.tail = { road: r, dir, lane: i, off, to: Math.max(s0 + 0.1, s1) }; return true;
+    bends(c, from); c.tail = { road: r, dir, lane: i, off, to: Math.max(s0 + 0.1, s1) }; return true;
   }
   // where is the path, d meters from its start?
   const at = { x: 0, z: 0 };
@@ -208,8 +216,8 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const l = solid.get((i + 40000) * 80000 + j + 40000); if (l) for (let q = 0; q < l.length; q += 3) { const a = l[q] - x, b = l[q + 1] - z; if (Math.abs(a * tx + b * tz) < 0.75) things.push(a * ox + b * oz, l[q + 2] + 0.36); } }
       if (d === 1.3) { c.probe = [x, z, ox, oz]; }
     }
-    const give = clock2 < (c.give || 0) ? 0.45 * c.side : 0, ok = (v) => { if (v < low) return false; for (let q = 0; q < things.length; q += 2) if (Math.abs(things[q] - v) < things[q + 1]) return false; if (v > 0.2 && !r.deck) { const [x, z, ox, oz] = c.probe; if (inWall(x + ox * v, z + oz * v)) return false; } return true; };
-    if (c.line !== undefined && c.line !== 0 && !give && ok(c.line) && things.length) return; for (const v of LINES) if (ok(v + give)) { c.line = v + give; return; } c.line = 0;
+    const give = clock2 < (c.give || 0) ? 0.45 * c.side : 0, ok = (v) => { if (v < low) return false; for (let q = 0; q < things.length; q += 2) if (Math.abs(things[q] - v) < things[q + 1]) return false; if (!r.deck) { const [x, z, ox, oz] = c.probe; if (inWall(x + ox * v, z + oz * v)) return false; } return true; };
+    if (c.line && !give && (things.length || (c.tick & 31)) && ok(c.line)) return; for (const v of LINES) if (ok(v + give)) { c.line = v + give; return; } c.line = 0;
   }
   function spot(c, s) { const r = c.road, o = along(r, clamp(c.dir > 0 ? s : r.L - s, 0, r.L)), w = (beside(r, c.side) + (c.shift || 0)) * c.side; at.x = o.x - o.dz * c.dir * w; at.z = o.z + o.dx * c.dir * w; return at; }
   const tiny = (r) => r.L - inset(r, true) - inset(r, false) < 12;       // walking up and down a very short path looks silly
@@ -255,10 +263,10 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const k = (i + 40000) * 80000 + j + 40000, l2 = crowd.get(k); if (l2) for (const o of l2) if (o !== c && Math.abs(o.y - c.y) < 1) dodge(o.x, o.z, 0.62, o.fan ? 0 : Math.sin(o.turn) * o.v, o.fan ? 0 : Math.cos(o.turn) * o.v, through ? 0.15 : 0.5); const s = solid.get(k); if (s && !through) for (let q = 0; q < s.length; q += 3) dodge(s[q], s[q + 1], s[q + 2] + 0.28, 0, 0, 1); }
       if (me && Math.abs(me.y - c.y) < 1.5) dodge(me.x, me.z, 0.75, 0, 0, 1);
       if (!c.road.deck && !c.zebra && (c.tick & 7) === 0) { const w = inWall(c.x, c.z); if (w) { sx += w.x * (w.push - 0.5); sz += w.z * (w.push - 0.5); } }
-      c.v += (fast * slow - c.v) * Math.min(1, dt * 6); const go = Math.min(l, c.v * dt), ox = c.x, oz = c.z; c.x += dx * go + clamp(sx, -0.12, 0.12); c.z += dz * go + clamp(sz, -0.12, 0.12);
+      c.v += (fast * slow - c.v) * Math.min(1, dt * 6); const go = Math.min(l, c.v * dt), ox = c.x, oz = c.z; { const q = Math.hypot(sx, sz), m = 1.9 * dt / Math.max(q, 1.9 * dt); c.x += dx * go + sx * m; c.z += dz * go + sz * m; const h = Math.min(1, dt * 5); c.mx = (c.mx || 0) + ((c.x - ox) / dt - (c.mx || 0)) * h; c.mz = (c.mz || 0) + ((c.z - oz) / dt - (c.mz || 0)) * h; }
       if (!c.zebra && !c.turnAt) { const o = along(r, clamp(c.dir > 0 ? c.s : r.L - c.s, 0, r.L)), f = ((c.x - o.x) * o.dx + (c.z - o.z) * o.dz) * c.dir; c.s += Math.max(l < 0.8 ? c.v * dt : 0, Math.min(f, c.speed * 1.6 * dt)); }      // (my place along the street)
       c.tick++; const moved = Math.hypot(c.x - ox, c.z - oz); c.stuck = (kerb || moved > 0.3 * dt) ? Math.max(0, (c.stuck || 0) - dt) : (c.stuck || 0) + dt; if (c.stuck > 1.2) { c.stuck = 0; if (clock2 < (c.through || 0) + 3 && !c.zebra) { if (!seen(c.x, c.z, 70)) { gone(c); continue; } c.turnAt = null; c.side = -c.side; begin(c, r, -c.dir, clamp(r.L - c.s, 0, r.L)); c.through = clock2 + 1.6; } else c.through = clock2 + 1.6; }       // (really stuck? Then squeeze past. Still stuck? Turn around)
-      const face = kerb && c.zebra ? Math.atan2(c.zebra.x - c.x, c.zebra.z - c.z) : go > 0.2 * dt ? Math.atan2(c.x - ox, c.z - oz) : c.turn; let q = face - c.turn; q = Math.atan2(Math.sin(q), Math.cos(q)); c.turn += clamp(q * Math.min(1, dt * 6), -4 * dt, 4 * dt);
+      const face = kerb && c.zebra ? Math.atan2(c.zebra.x - c.x, c.zebra.z - c.z) : Math.hypot(c.mx, c.mz) > 0.25 ? Math.atan2(c.mx, c.mz) : c.turn; let q = face - c.turn; q = Math.atan2(Math.sin(q), Math.cos(q)); c.turn += clamp(q * Math.min(1, dt * 6), -4 * dt, 4 * dt);
       c.still += ((c.v < 0.25 ? 1 : 0) - c.still) * Math.min(1, dt * 7); c.step += Math.min(moved, c.v * dt * 1.5) / ((c.kind ? c.kind.walk.far : 1.4) * c.size); c.idle = (c.idle || c.id) + dt; c.y += ((c.road.deck ? 1.52 : 0) - c.y) * Math.min(1, dt * 5);
     }
   }
