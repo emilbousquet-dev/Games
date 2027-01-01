@@ -127,22 +127,36 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   // the line a car will drive over the crossroads, one point every 1.5 meters
   function line(c, g) { if (g.line && g.lineOut === g.out) return g.line; const o = [], i = c.i; for (let d = g.at; d <= g.out + 0.1; d += 1.5) { where(c, d); o.push(at.x, at.z, d); } c.i = i; g.line = o; g.lineOut = g.out; return o; }
   function touch(c, g, o, h) {
-    if (g.key === h.key) return false; const a = line(c, g), b = line(o, h), w = (c.W + o.W) / 2 + 0.45, w2 = w * w, back = o.d - o.L / 2 - 1.5;       // (the part that the other car already drove doesn't count)
-    for (let i = 0; i < a.length; i += 3) for (let j = 0; j < b.length; j += 3) { if (b[j + 2] < back) continue; const dx = a[i] - b[j], dz = a[i + 1] - b[j + 1]; if (dx * dx + dz * dz < w2) return true; } return false;
+    if (g.key === h.key) return false; const a = line(c, g), b = line(o, h), w = (c.W + o.W) / 2 + 0.45, w2 = w * w, back = o.d - o.L / 2 - 1.5;       // (the part that the other car already drove doesn't count, and if it is still far away I'm gone before it comes)
+    for (let i = 0; i < a.length; i += 3) for (let j = 0; j < b.length; j += 3) { if (b[j + 2] < back || b[j + 2] - o.d > 12 + 11 * Math.sqrt((a[i + 2] - g.at + c.L + 3) * 0.8)) continue; const dx = a[i] - b[j], dz = a[i + 1] - b[j + 1]; if (dx * dx + dz * dz < w2) return true; } return false;
+  }
+  // At a crossroads it works like traffic lights: one street has "green", and the whole line of cars there may follow each other.
+  // Is the line empty, or was it green long enough? Then the street that waits longest gets green.
+  function green(j, now, near) {
+    const k = j.green, of = (h) => h.key >> 2;
+    if (k) {
+      let more = false, others = false; for (const [o, h] of j.wait) if (o.live && !h.full) { if (of(h) === k.id) more = true; else if (o.v < 1) others = true; }
+      if (!more) for (const o of near) { const h = o.gates.find((e) => !e.ok); if (h && h.jam === j && of(h) === k.id && !h.full && h.at - o.d - o.L / 2 < 9) { more = true; break; } }
+      if (more && !(others && (k.go ? now - k.go > 5 + k.rank * 2 : now - k.t > 12))) return k; j.green = null;
+    }
+    let best = null, score = -1e9; for (const [o, h] of j.wait) { if (!o.live || h.full) continue; const v = now - h.time + h.rank * 2 + (o.v < 1 ? 2 : 0) - (k && of(h) === k.id ? 50 : 0); if (v > score) { score = v; best = h; } }
+    return (j.green = best && { id: of(best), t: now, go: 0, rank: best.rank });
   }
   function ask(c, g, near, now) {
     const j = g.jam; if (!g.time) { g.time = now; j.wait.push([c, g]); }
-    if (g.next > now) return false; g.next = now + 0.12 + R() * 0.06;
+    if (g.next > now) return false; g.next = now + 0.12 + R() * 0.06; g.full = true;
+    // is there room behind the crossroads? Never stop in the middle
+    for (const z of c.zebras) if (z.at > g.at + 4 && z.at < g.out + c.L + 1 && z.e.busy > 0) return false;
+    for (const o of near) {
+      if (o.v > 2) continue; if (ahead(c, o.x, o.z, o.W / 2 + 0.6, g.out - 3, g.out + c.L + o.L / 2 + 2) >= 0) return false;
+      if (o.v < 0.5) for (const h of [-0.36, 0.36]) if (ahead(c, o.x + o.sin * o.L * h, o.z + o.cos * o.L * h, o.W / 2 + 0.1, g.at + 0.5, g.out) >= 0) return false;
+    }
+    g.full = false;
     const mine = (o) => { for (let q = o, i = 0; q && i < 6; i++) { q = q.lead; if (q === c) return true; } return false; };       // is that car waiting behind me? Then it can't go first
     for (const [o, h] of j.inside) if (o !== c && touch(c, g, o, h) && !mine(o)) return false;
-    for (const [o, h] of j.wait) if (o !== c && o.live && h.time < g.time - 2.5 && now - h.time > 4 && !h.full && (h.rank >= g.rank || now - h.time > 14) && touch(c, g, o, h)) return false;       // somebody else waits longer
-    if (now - g.time < 14) for (const [o, h] of j.wait) if (o !== c && o.live && h.rank > g.rank && !h.full && touch(c, g, o, h)) return false;       // the bigger street goes first
-    // is there room behind the crossroads? Never stop in the middle
-    g.full = false; for (const z of c.zebras) if (z.at > g.at + 4 && z.at < g.out + c.L + 1 && z.e.busy > 0) { g.full = true; return false; }
-    for (const o of near) {
-      if (o.v > 2) continue; const q = ahead(c, o.x, o.z, o.W / 2 + 0.6, g.out - 3, g.out + c.L + o.L / 2 + 2); if (q >= 0) { g.full = true; return false; }
-      if (o.v < 0.5) for (const h of [-0.36, 0.36]) if (ahead(c, o.x + o.sin * o.L * h, o.z + o.cos * o.L * h, o.W / 2 + 0.1, g.at + 0.5, g.out) >= 0) { g.full = true; return false; }
-    }
+    const k = green(j, now, near);
+    if (k && k.id !== g.key >> 2) for (const o of near) { const h = o.gates.find((e) => !e.ok); if (h && h.jam === j && h.key >> 2 === k.id && !h.full && h.at - o.d - o.L / 2 < 30 && touch(c, g, o, h)) return false; }       // they have green, and I would drive in their way
+    if (k && k.id === g.key >> 2 && !k.go) k.go = now;       // the first car of the line goes: now the others have a few seconds to follow
     g.ok = true; j.inside.push([c, g]); const i = j.wait.findIndex((e) => e[0] === c && e[1] === g); if (i >= 0) j.wait.splice(i, 1); return true;
   }
   function leave(c, g) { for (const l of [g.jam.inside, g.jam.wait]) { const i = l.findIndex((e) => e[0] === c && e[1] === g); if (i >= 0) l.splice(i, 1); } }
