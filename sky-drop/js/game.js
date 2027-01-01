@@ -320,7 +320,7 @@
   const starRow = (n) => [1, 2, 3].map((k) => star(k <= n)).join('');
   function drawJumps() {
     const button = (t, i) => `<button type="button" id="jump-${t.place.id}" data-i="${i}" class="${i === ti ? 'pick' : ''}" style="--c:${t.place.color}"><span>${t.place.name}</span><i aria-label="${save.stars[t.place.id] || 0} of 3 stars">${starRow(save.stars[t.place.id] || 0)}</i></button>`;
-    $('jumps').innerHTML = [['paris', 'Paris'], ['island', 'The island']].map(([id, name]) => `<h3>${name}</h3>` + T.map((t, i) => (t.map === id ? button(t, i) : '')).join('')).join('');
+    $('jumps').innerHTML = [['paris', 'Paris'], ['london', 'London'], ['island', 'The island']].map(([id, name]) => `<h3>${name}</h3>` + T.map((t, i) => (t.map === id ? button(t, i) : '')).join('')).join('');
     text('allStars', `${Object.values(save.stars).reduce((a, b) => a + b, 0)} of ${T.length * 3} stars`);
   }
   $('jumps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; begin(); closeMenu(); goUp(+b.dataset.i); });

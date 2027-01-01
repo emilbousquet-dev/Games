@@ -314,13 +314,15 @@ SD.World = (function () {
     const build = (id, f) => { cur = maps[id] = newMap(id); cur.group.visible = false; root.add(cur.group); f(); sortColliders(cur); };
     build('island', buildIsland);
     build('paris', () => SD.buildParis({ map: cur, U, rnd, add, mat, box, poly, target, addSolid: (m, c) => { cur = m; addSolid(m, c); } }));
+    build('london', () => SD.buildLondon({ map: cur, U, add, mat, box, poly, target, addSolid: (m, c) => { cur = m; addSolid(m, c); } }));       // (only the targets: the city itself is built when you go there)
     targets.sort((a, b) => SD.PLACES.indexOf(a.place) - SD.PLACES.indexOf(b.place));
     targets.forEach(makeTrail);
     use('island');
   }
   // go to another map
   function use(id) {
-    M = maps[id]; for (const k in maps) maps[k].group.visible = k === id;
+    M = maps[id]; if (M.open) { const open = M.open; M.open = null; cur = M; open(); sortColliders(M); }
+    for (const k in maps) maps[k].group.visible = k === id;
     root.fog.near = M.fog[0]; root.fog.far = M.fog[1];
   }
 

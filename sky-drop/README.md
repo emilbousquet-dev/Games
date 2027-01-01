@@ -3,15 +3,14 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.8: FAMOUS PLACES!** 🏛️ Six new jumps in Paris, cars that get crushed when you crash into them, and trees that save your life.
-> In first person you fly where you look, and your shadow always has your real shape.
-> The Trocadéro has its long pool back: no more grass on the water, and about 70 houses that don't exist in real life are gone.
+> **Test version 0.9: LONDON!** 🇬🇧 The real city of London, with the Gherkin, Tower Bridge, Big Ben and the London Eye. This is the first version: real shapes, but simple colors.
+> And in Paris the cars behind you don't fall asleep any more: when the first car of a line goes, the others follow.
 > The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
 
 ## How to play
 
 1. Open **`sky-drop/index.html`** in Chrome, Edge or Firefox (just double-click it).
-2. Click **Play**, or pick one of the 17 jumps.
+2. Click **Play**, or pick one of the 21 jumps.
 3. Wait for **3, 2, 1, Jump!** and press **Space**.
 
 ## The places
@@ -20,6 +19,8 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
   Steer the plane before you jump, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
   Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
   New: **Trocadéro**, **Golden Dome**, **Louvre Pyramid**, **Notre-Dame**, **Sacré-Cœur** and the roof of the **Arc de Triomphe**.
+- **London** 🎡: every house has its **real shape**, from a real map. Land on top of **The Gherkin** (the target is small!), next to **Tower Bridge**, in front of **Big Ben**, or next to the **London Eye**, a giant wheel that turns.
+  You can also see the Shard, St Paul's and the Tower of London. There are no cars and people here yet.
 - **The island** 🏝️: 8 jumps with a volcano, a canyon, a giant arch and a floating island.
 
 ## The two parts of a jump
@@ -99,6 +100,8 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/world.js` | the island, the town, the rings and the targets |
 | `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
 | `js/paris-map.js` | the real map of Paris, as numbers |
+| `js/london.js` | London: houses, bridges, the Gherkin and the London Eye |
+| `js/london-map.js` | the real map of London, as numbers, and the models of Big Ben, Tower Bridge, St Paul's and the White Tower |
 | `js/street-map.js` | the real streets of Paris, as numbers: roads, crossings, lamps, benches |
 | `js/street-models.js` | the shapes of the cars, lamps, benches and boats |
 | `js/streets.js` | paints the roads and the zebra crossings, and puts the lamps, benches and parked cars there |
@@ -110,14 +113,14 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/game.js` | keys, camera, points and the main loop |
 | `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
 | `tools/make-clouds.py`, `tools/make-people.js`, `tools/make-people.py`, `tools/make-you.py` | the programs that made the cloud pictures and the people (you don't need them to play) |
-| `tools/make-paris.py`, `tools/make-streets.py`, `tools/clean-trees.py` | the programs that made the Paris map files (you don't need them to play) |
+| `tools/make-paris.py`, `tools/make-streets.py`, `tools/clean-trees.py`, `tools/make-london.py` | the programs that made the map files (you don't need them to play) |
 
 ## Thank you to
 
-- **Map of Paris**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
-  `js/paris-map.js` and `js/street-map.js` are under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Maps of Paris and London**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
+  `js/paris-map.js`, `js/street-map.js` and the map in `js/london-map.js` are under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 - **Photos of Paris from the air**: BD ORTHO 2021, © [IGN](https://geoservices.ign.fr/bdortho), French Open Licence ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)). We changed the colors and cut them in pieces.
 - **Grass, gravel and asphalt**: [Poly Haven](https://polyhaven.com), CC0 (free for everyone).
-- **Eiffel Tower, Arc de Triomphe and Notre-Dame models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
+- **Eiffel Tower, Arc de Triomphe, Notre-Dame, Big Ben, Tower Bridge, St Paul's and White Tower models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js` and `js/london-map.js`).
 - **The people**: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft, MIT License (the full text is in `js/people/LICENSE.txt`). We painted the jumpsuit and changed the colors of some clothes.
 - **[three.js](https://threejs.org)**: the 3D library, MIT License.

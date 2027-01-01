@@ -43,7 +43,7 @@ SD.S = {
   softLanding: 200, towerLanding: 500, treeLanding: 150,
 };
 
-// The 17 jumps. x and z = where on the map (0,0 is the middle). r = how big the target is, y = how high it is.
+// The 21 jumps. x and z = where on the map (0,0 is the middle). r = how big the target is, y = how high it is.
 // from = which side you come from (0 to 360), wiggle = how curvy the rings are (bigger = harder)
 SD.PLACES = [
   // PARIS: the Eiffel Tower is at 0,0
@@ -56,6 +56,11 @@ SD.PLACES = [
   { id: 'notre',   name: 'Notre-Dame',      map: 'paris', x: 2414, z: 3196,  r: 28, color: '#b0623a', from: 200, wiggle: 24 },
   { id: 'sacre',   name: 'Sacré-Cœur',      map: 'paris', x: 4624, z: 414,   r: 32, color: '#ff4fa3', from: 315, wiggle: 30 },
   { id: 'arc',     name: 'Arc de Triomphe', map: 'paris', x: 1230, z: -1175, y: 50.5, r: 15, color: '#d1432b', from: 13, wiggle: 36 },      // on the roof! It is small
+  // LONDON: the Gherkin is at 0,0
+  { id: 'gherkin', name: 'The Gherkin',     map: 'london', x: 0,     z: 0,    y: 181, r: 15, color: '#1f8f6f', from: 95, wiggle: 30 },      // on the very top! It is small
+  { id: 'tbridge', name: 'Tower Bridge',    map: 'london', x: 193,   z: 1105, r: 26, color: '#3d6bff', from: 250, wiggle: 16 },            // in the park next to the bridge
+  { id: 'bigben',  name: 'Big Ben',         map: 'london', x: -3217, z: 1519, r: 24, color: '#e0a100', from: 270, wiggle: 22 },            // the grass in front of the parliament
+  { id: 'eye',     name: 'London Eye',      map: 'london', x: -2635, z: 1193, r: 26, color: '#ff4fa3', from: 215, wiggle: 20 },            // next to the giant wheel
   // THE ISLAND
   { id: 'town',    name: 'Sunny Town',      x: 0,     z: 1000,  color: '#ff5a4f', from: 0,   wiggle: 10 },
   { id: 'lake',    name: 'Blue Lake',       x: -1350, z: 500,   color: '#00b3c7', from: 80,  wiggle: 20 },
