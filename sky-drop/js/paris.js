@@ -54,9 +54,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   const COLORS = { street: '#b3afa8', quay: '#a59c8a', water: '#3a9fd0', park: '#a5c777', wood: '#6fa552', square: '#e2d5b6', lawn: '#6cc24a' };
   const [WE, EA, SO, NO] = DATA.edges, Q = Math.SQRT1_2, base = add(new THREE.CircleGeometry(26000, 40), mat('#a9c284'), 0, 0, 0); base.rotation.x = -Math.PI / 2; base.renderOrder = -21;
   // Real photos, taken from a plane! One picture of the whole city, and sharp ones of every square kilometer close to you.
-  const HD = SD.HD, photos = { cityMap: { value: HD.blank(150, 146, 138) }, detail: { value: HD.blank(128, 128, 128) }, frame: { value: new THREE.Vector4(WE, EA, SO, NO) } };
+  const HD = SD.HD, photos = { cityMap: { value: HD.blank(150, 146, 138) }, detail: HD.detail(), frame: { value: new THREE.Vector4(WE, EA, SO, NO) } };
   HD.get('city', 'js/photos/city.js', (im) => { if (im) photos.cityMap.value = HD.texture(im, true, 8); });
-  HD.get('detail', 'js/photos/detail.js', (im) => { if (im) photos.detail.value = HD.texture(im, false, 8); });
   // these lines of shader find the color of the photo at any place. "piece" is the sharp photo, if we have it
   const PHOTO = `uniform sampler2D cityMap, pieceMap; uniform vec4 frame, piece;
     uniform sampler2D greenMap;
@@ -215,6 +214,9 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
         }
       } else {                                                             // the roof
         vec2 p = vSpot.xz; float close_ = 1.0 - smoothstep(20.0, 160.0, length(cameraPosition - vSpot)); diffuseColor.rgb = max(photoAt(p), vec3(0.055)) * 1.08;
+        // the photo is not sharp from close by, and it has old shadows in it (black spots). So every roof gets its own zinc color there, with only a bit of the photo
+        float flat_ = (1.0 - smoothstep(150.0, 900.0, length(cameraPosition - vSpot))) * 0.9, l_ = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); vec3 hue_ = min(diffuseColor.rgb / l_, vec3(1.5)), zinc = mix(vec3(0.90, 1.0, 1.14), vec3(1.06, 1.0, 0.92), pick2);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(hue_, zinc, 0.62) * ((0.22 + 0.17 * pick) * 0.8 + 0.2 * min(l_, 0.7)) * (0.9 + 0.2 * vnoise(p * 0.35 + seed)), flat_);
         if (close_ > 0.0) { float seam = 1.0 - smoothstep(0.03, 0.07 + fwidth(p.x) * 0.7, abs(fract((p.x * 0.8 + p.y * 0.6) / 0.7) - 0.5)); diffuseColor.rgb *= mix(1.0, (0.86 + 0.28 * vnoise(p * 5.0)) * (0.9 + 0.2 * vnoise(p * 19.0)) * (1.0 - seam * 0.22), close_); }
       }`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(bumpN, 0.0)).xyz);').replace('#include <opaque_fragment>', `
       if (shiny > 0.01) { vec3 v = normalize(vSpot - cameraPosition), r = reflect(v, bumpN); float f = 0.10 + 0.90 * pow(1.0 - max(dot(-v, bumpN), 0.0), 4.0); vec3 sky = r.y > 0.0 ? skyColor(r) : uHaze * 0.45; outgoingLight = mix(outgoingLight, sky, shiny * f) + vec3(1.0, 0.88, 0.66) * pow(max(dot(r, uSun), 0.0), 600.0) * shiny * 5.0; }

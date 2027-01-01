@@ -104,15 +104,29 @@ SD.World = (function () {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    cur.group.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    // from close by you see real grass, sand and stone. The steep sides of a mountain are painted from the side, so nothing gets stretched
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), own = { detail: SD.HD.detail() };
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot, vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position; vUp = normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot, vUp; uniform sampler2D detail; ${SD.HD.NOISE}
+        vec3 look3(float size, vec3 w) { return texture2D(detail, vSpot.xz / size).rgb * w.y + texture2D(detail, vSpot.zy / size).rgb * w.x + texture2D(detail, vSpot.xy / size).rgb * w.z; }`).replace('#include <color_fragment>', `#include <color_fragment>
+        float away = length(cameraPosition - vSpot), mid_ = 1.0 - smoothstep(250.0, 1100.0, away), close_ = 1.0 - smoothstep(30.0, 190.0, away); vec3 c0 = diffuseColor.rgb;
+        if (mid_ > 0.0) diffuseColor.rgb *= mix(1.0, (0.80 + 0.40 * vnoise(vSpot.xz * 0.045)) * (0.86 + 0.28 * vnoise(vSpot.zx * 0.21 + vSpot.y * 0.1)), mid_ * 0.85);
+        if (close_ > 0.0) {
+          float lum = dot(c0, vec3(0.333)), green = smoothstep(0.05, 0.3, (c0.g - max(c0.r, c0.b)) / lum), sand = (1.0 - green) * smoothstep(0.25, 0.6, (c0.r - c0.b) / lum) * smoothstep(0.25, 0.45, lum), white_ = smoothstep(0.75, 0.95, c0.b);
+          vec3 w = abs(vUp); w = pow(w, vec3(4.0)); w /= w.x + w.y + w.z; vec3 kind = vec3(green, sand, max(0.0, 1.0 - green - sand)); float t = dot(look3(2.6, w), kind) * 2.0, t2 = dot(look3(13.0, w.xyz), kind) * 2.0;
+          diffuseColor.rgb *= mix(1.0, t * mix(1.0, t2, 0.7), close_ * mix(0.9, 0.3, white_));
+        }`);
+    };
+    cur.group.add(new THREE.Mesh(g, m));
   }
 
   // ---------- little helpers to build things ----------
   const mat = (color) => new THREE.MeshLambertMaterial({ color });
   function add(geo, color, x, y, z) { const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color) : color); m.position.set(x, y, z); cur.group.add(m); return m; }
   // many copies of one shape, drawn all at once (fast!)
-  function many(geo, list, vertexColors) {
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: !!vertexColors }), list.length), o = new THREE.Object3D(), c = new THREE.Color();
+  function many(geo, list, vertexColors, paint) {
+    const m = new THREE.InstancedMesh(geo, paint || new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: !!vertexColors }), list.length), o = new THREE.Object3D(), c = new THREE.Color();
     list.forEach((e, i) => {
       o.position.set(e.x, e.y, e.z); o.scale.set(e.sx, e.sy, e.sz); o.updateMatrix();
       m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(e.color));
@@ -186,6 +200,34 @@ SD.World = (function () {
     t.exit = { x: top.x + away.x * 45, y: t.y + SD.S.jumpHeight, z: top.z + away.z * 45, yaw: Math.atan2(-away.x, -away.z) };
   }
 
+  // the houses of Sunny Town: colored boxes, and this paints windows, doors and a flat roof on them
+  function townPaint(color, half) {
+    const m = new THREE.MeshLambertMaterial({ color }); m.customProgramCacheKey = () => 'town' + !!half;
+    m.onBeforeCompile = (s) => {
+      s.uniforms.half_ = { value: half || new THREE.Vector3() };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 half_; varying vec3 vAt, vHalf, vSide; varying float vHigh, vSeed;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 size_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vHalf = size_ * 0.5; vAt = position * size_; vHigh = (instanceMatrix * vec4(position, 1.0)).y - 14.0; vSeed = floor(instanceMatrix[3].x * 0.1 + instanceMatrix[3].z * 0.37);
+        #else
+          vHalf = half_; vAt = position; vHigh = (modelMatrix * vec4(position, 1.0)).y - 14.0; vSeed = 7.0;
+        #endif
+        vSide = normal;`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt, vHalf, vSide; varying float vHigh, vSeed; ${SD.HD.NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 wall = diffuseColor.rgb * (0.93 + 0.10 * vnoise(vAt.xz * 0.5 + vAt.y * 0.3));
+        if (vSide.y > 0.5) {          // the roof: gravel, with a little wall around it
+          vec2 e = vHalf.xz - abs(vAt.xz); float rim = min(e.x, e.y); diffuseColor.rgb = rim < 0.7 ? wall * 1.06 : mix(vec3(0.42, 0.40, 0.37), wall, 0.25) * (0.85 + 0.3 * vnoise(vAt.xz * 2.0)) * (0.72 + 0.28 * smoothstep(0.7, 2.2, rim));
+        } else {
+          bool a_ = abs(vSide.x) > 0.5; float u = a_ ? vAt.z : vAt.x, h = a_ ? vHalf.z : vHalf.x, n = max(1.0, floor(h * 2.0 / 3.6)), x = (u + h) / (h * 2.0) * n, i = floor(x), w = h * 2.0 / n, dx = (fract(x) - 0.5) * w, side = floor((a_ ? 3.5 : 0.5) + (a_ ? vSide.x : vSide.z)), sd = floor(vSeed + 0.5), high = vHalf.y - vAt.y;
+          float f = floor(vHigh / 3.3), y = vHigh - f * 3.3, soft = fwidth(u) + fwidth(vHigh), px = max(0.02, soft * 0.7), fade = 1.0 - smoothstep(0.5, 2.6, soft), r = h21(vec2(i + sd * 3.0, f + side * 7.0)); bool low = f < 0.5, door = low && mod(i + sd, 4.0) < 1.5 && mod(i + sd, 4.0) > 0.5;
+          vec2 c = door ? vec2(0.75, 1.2) : low ? vec2(1.25, 1.0) : vec2(0.68, 0.85), at = door ? vec2(0.0, 1.2) : vec2(0.0, low ? 1.55 : 1.75), q = abs(vec2(dx, y) - at) - c; float d = max(q.x, q.y), in_ = 1.0 - smoothstep(-px, px, d), frame = (1.0 - smoothstep(0.16 - px, 0.16 + px, d)), bar = door ? 0.0 : 1.0 - smoothstep(0.04, 0.04 + px, abs(dx));
+          vec3 glass = mix(vec3(0.05, 0.08, 0.11), vec3(0.20, 0.30, 0.40), smoothstep(-0.9, 1.1, (y - at.y) + (r - 0.5) * 1.5)); if (r > 0.72 && !low) glass = mix(glass, vec3(0.75, 0.70, 0.60), step(0.25, abs(dx) - 0.10)); vec3 wood = mix(vec3(0.30, 0.14, 0.07), vec3(0.05, 0.20, 0.22), step(0.5, fract(sd * 0.37)));
+          if (high < 2.2 || vHigh < 0.0) { in_ = 0.0; frame = 0.0; bar = 0.0; }
+          vec3 k = mix(wall, vec3(0.92, 0.91, 0.87), frame); k = mix(k, door ? wood : mix(glass, vec3(0.9), bar), in_); k = mix(mix(wall, vec3(0.28, 0.32, 0.36), 0.22), k, fade);
+          float band = smoothstep(0.16, 0.10, abs(vHigh - 3.3)) + smoothstep(0.45, 0.35, high); k = mix(k, vec3(0.90, 0.88, 0.83), clamp(band, 0.0, 1.0) * 0.8 * fade); k *= mix(0.72, 1.0, smoothstep(-0.2, 0.9, vHigh)); diffuseColor.rgb = k;
+        }`);
+    }; return m;
+  }
+
   function makePlaces() {
     const P = Object.fromEntries(SD.PLACES.map((p) => [p.id, p]));
     // --- Sunny Town: colored boxes, one giant tower in the middle
@@ -197,8 +239,8 @@ SD.World = (function () {
       houses.push({ x, z, y: 14 + h / 2 - 2, sx: w, sy: h + 4, sz: d, color: paint[Math.floor(rnd() * paint.length)] });
       box(x, z, w, d, 0, 14 + h);
     }
-    many(new THREE.BoxGeometry(1, 1, 1), houses);
-    add(new THREE.BoxGeometry(74, 170, 74), '#5b7cfa', 0, 97, 1000); box(0, 1000, 74, 74, 0, 182);
+    many(new THREE.BoxGeometry(1, 1, 1), houses, false, townPaint('#ffffff'));
+    add(new THREE.BoxGeometry(74, 170, 74), townPaint('#5b7cfa', new THREE.Vector3(37, 85, 37)), 0, 97, 1000); box(0, 1000, 74, 74, 0, 182);
     add(new THREE.BoxGeometry(75, 4, 75), '#ffffff', 0, 120, 1000); add(new THREE.BoxGeometry(75, 4, 75), '#ffffff', 0, 70, 1000);
     target(P.town, 0, 1000, 183, 36);
     // --- Snow Peak
