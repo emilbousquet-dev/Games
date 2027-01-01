@@ -57,9 +57,10 @@ SD.Birds = (function () {
   const vees = [group('goose', 15, { type: 'v' }), group('goose', 11, { type: 'v' })], gulls = [group('gull', 9, { type: 'sail' }), group('gull', 7, { type: 'sail' })], pigeons = [0, 1, 2, 3].map((i) => group('pigeon', 12 + (i % 2) * 3, { type: 'crumbs', state: 'sit' }));
   function reset(t) {
     const e = t.exit, fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), sx = -fz, sz = fx, map = SD.World.map;
-    // a V in front of the plane, and one lower down that crosses your way
-    Object.assign(vees[0], { on: true, go: true, x: e.x + fx * 55 - sx * 92, y: e.y - 9, z: e.z + fz * 55 - sz * 92, yaw: Math.atan2(sx * 0.95 + fx * 0.3, sz * 0.95 + fz * 0.3), v: 19 });
-    const r = t.rings[Math.min(6, t.rings.length - 1)].pos; Object.assign(vees[1], { on: true, go: false, x: r.x + sx * 105 + fx * 30, y: r.y - 30, z: r.z + sz * 105 + fz * 30, yaw: Math.atan2(-sx * 0.8 + fx * 0.6, -sz * 0.8 + fz * 0.6), v: 17 });
+    // One V flies in front of the plane, the same way as you. The other one makes a big circle next to the rings.
+    // (Birds always fly in the direction of their beak: a goose can't fly sideways!)
+    const P = SD.Player.plane.pos, go = Math.hypot(e.x - P.x, e.z - P.z) || 300; Object.assign(vees[0], { on: true, R: 0, x: e.x - fx * (go - 105) + sx * 34, y: e.y - 13, z: e.z - fz * (go - 105) + sz * 34, yaw: e.yaw, v: 55 });
+    const r = t.rings[Math.min(6, t.rings.length - 1)].pos; Object.assign(vees[1], { on: true, R: 130, cx: r.x + sx * 175, y: r.y - 12, cz: r.z + sz * 175, a: Math.atan2(-sz, -sx) - 1.1, x: r.x, z: r.z, yaw: 0, v: 17 });
     // seagulls over the water, close to where you land
     const wet = []; for (let i = 0; i < 90; i++) { const a = i * 2.4, d = 60 + i * 9, x = t.x - fx * 120 + Math.cos(a) * d, z = t.z - fz * 120 + Math.sin(a) * d; if (map.floor(x, z).water) wet.push([x, z]); } gulls.forEach((g, i) => { const w = wet[i * 5] || wet[0]; g.on = true; g.x = w ? w[0] : t.x + (i ? 90 : -70); g.z = w ? w[1] : t.z + (i ? -60 : 80); g.y = Math.max(0, map.floor(g.x, g.z).y) + 26 + i * 22; });
     pigeons.forEach((f, i) => { f.on = home(f, t.x, t.z, t.y - 1.5, t.r + 6, t.r + (i < 2 ? 14 : 45), e.yaw + Math.PI * (i < 2 ? 1 : i / 2), i < 2 ? 1.6 : 3) || home(f, t.x, t.z, t.y - 1.5, t.r + 4, t.r + 90, 0, 6.3); });
@@ -73,8 +74,13 @@ SD.Birds = (function () {
     for (const f of flocks) {
       if (!f.on) continue; const far = Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z);
       if (f.type === 'v') {
-        if (!f.go) { if (far < 420) f.go = true; } else { f.x += Math.sin(f.yaw) * f.v * dt; f.z += Math.cos(f.yaw) * f.v * dt; } if (far > 1600) continue;
-        for (const b of f.list) { const row = Math.ceil(b.i / 2), s = b.i % 2 ? 1 : -1, back = row * 2.5 + Math.sin(time * 0.5 + b.t) * 0.35, side = s * row * 2.3 + Math.sin(time * 0.37 + b.t * 2) * 0.3, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), ph = time * 15 - row * 0.7 + b.s * 0.9; put('goose', b, f.x - sn * back + cs * side, f.y + Math.sin(time * 0.6 + b.t) * 0.35 - Math.cos(ph) * 0.05, f.z - cs * back - sn * side, f.yaw, -0.03, Math.sin(time * 0.8 + b.t) * 0.06, 1.55 * b.size, ph, 0.62, 0.10, 0, 0); }
+        if (f.R) { f.a += f.v / f.R * dt; f.x = f.cx + Math.cos(f.a) * f.R; f.z = f.cz + Math.sin(f.a) * f.R; } else { f.v = U.damp(f.v, state === 'plane' ? 55 : 22, 0.8, dt); f.x += Math.sin(f.yaw) * f.v * dt; f.z += Math.cos(f.yaw) * f.v * dt; } if (far > 1600) continue;
+        for (const b of f.list) {
+          const row = Math.ceil(b.i / 2), s = b.i % 2 ? 1 : -1, back = row * 2.5 + Math.sin(time * 0.5 + b.t) * 0.35, side = s * row * 2.3 + Math.sin(time * 0.37 + b.t * 2) * 0.3, ph = time * 15 - row * 0.7 + b.s * 0.9, y = f.y + Math.sin(time * 0.6 + b.t) * 0.35 - Math.cos(ph) * 0.05; let x, z, yaw = f.yaw, lean = Math.sin(time * 0.8 + b.t) * 0.06;
+          if (f.R) { const a = f.a - back / f.R; x = f.cx + Math.cos(a) * (f.R + side); z = f.cz + Math.sin(a) * (f.R + side); yaw = Math.atan2(-Math.sin(a), Math.cos(a)); lean += 0.2; }      // on the circle every bird looks where it goes
+          else { const cs = Math.cos(yaw), sn = Math.sin(yaw); x = f.x - sn * back + cs * side; z = f.z - cs * back - sn * side; }
+          put('goose', b, x, y, z, yaw, -0.03, lean, 1.55 * b.size, ph, 0.62, 0.10, 0, 0);
+        }
       } else if (f.type === 'sail') {
         if (far > 900) continue;
         for (const b of f.list) { const r = 14 + b.s * 34, v = 8.5 + b.s * 2, w = b.i % 3 ? 1 : -1, a = b.t + time * v / r * w, flap = U.smooth(0.25, 0.7, Math.sin(time * 0.55 + b.t * 3)), x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r * 0.8, y = f.y + Math.sin(time * 0.23 + b.t) * 8 + b.s * 10; put('gull', b, x, y, z, Math.atan2(-Math.sin(a) * w, Math.cos(a) * w * 0.8), -0.04 - Math.cos(time * 0.23 + b.t) * 0.12, w * 0.38, 1.3 * b.size, time * 10 + b.t, 0.05 + flap * 0.55, 0.13, 0, 0); }

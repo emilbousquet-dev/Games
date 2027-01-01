@@ -325,7 +325,10 @@ SD.World = (function () {
     return f;
   }
   // did you bump into the side of something? gives back which way to push you out
-  function bump(p) {
+  // is this spot inside a wall? (for the camera: it must never look at the inside of a house)
+  const inWall = (x, y, z, m) => { for (const c of close(x, z)) if (y < c.y1 + m && y > c.y0 - m && inside(c, x, z, m)) return true; return false; };
+  const bump = (p) => wallAt(p) || (M.bump ? M.bump(p) : null);
+  function wallAt(p) {
     for (const c of close(p.x, p.z)) {
       if (p.y >= c.y1 - 1.6 || p.y + 2.4 < c.y0 || !inside(c, p.x, p.z, 0.8)) continue;
       const dx = p.x - c.x, dz = p.z - c.z;
@@ -334,7 +337,7 @@ SD.World = (function () {
       const ox = c.w + 0.85 - Math.abs(dx), oz = c.d + 0.85 - Math.abs(dz);
       return ox < oz ? { x: Math.sign(dx) || 1, z: 0, push: ox } : { x: 0, z: Math.sign(dz) || 1, push: oz };
     }
-    return M.bump ? M.bump(p) : null;
+    return null;
   }
   function archBump(p) {
     const ax = p.x - ARCH.x, ay = p.y + 1.2 - ARCH.y, az = p.z - ARCH.z, l = Math.hypot(ax, ay);
@@ -385,7 +388,7 @@ SD.World = (function () {
   }
 
   return {
-    init, use, update, floorAt, bump, balloonAt, showRings, targets, maps,
+    init, use, update, floorAt, bump, wallAt, inWall, balloonAt, showRings, targets, maps,
     lavaAt: (p) => !!M.lava && M.lava(p),
     landAt: (x, z) => M.floor(x, z).y,
     spot: (p) => (M.spot ? M.spot(p) : null),       // did you land somewhere special?

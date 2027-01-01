@@ -62,7 +62,7 @@ SD.Sky = (function () {
     fragmentShader: `uniform sampler2D pic; uniform float far; varying vec2 vU; varying vec3 vL, vW; varying vec4 vI; ${HD.SKYFN}
       void main() {
         vec3 A = texture2D(pic, vU).rgb, B = texture2D(pic, vU + vec2(0.0, 0.5)).rgb; vec3 d = vW - cameraPosition; float dist = length(d); d /= dist;
-        float a = A.b * smoothstep(6.0, 70.0, dist) * (1.0 - smoothstep(far * 0.72, far, dist)) * smoothstep(vI.z - 12.0, vI.z + 45.0, vW.y + (A.b - 0.5) * 30.0); if (a < 0.004) discard;
+        float a = A.b * smoothstep(26.0, 92.0, dist) * (1.0 - smoothstep(far * 0.72, far, dist)) * smoothstep(vI.z - 12.0, vI.z + 45.0, vW.y + (A.b - 0.5) * 30.0); if (a < 0.004) discard;
         vec3 q = vL * vL; float s = max(dot(d, uSun), 0.0), six = (vL.x > 0.0 ? A.r : A.g) * q.x + (vL.y > 0.0 ? B.r : B.g) * q.y + (vL.z > 0.0 ? 0.55 + 0.45 * B.r : mix(0.95, 0.30, A.b)) * q.z;
         vec3 c = vec3(1.0, 0.93, 0.83) * 1.62 * six * vI.x + mix(vec3(0.24, 0.28, 0.35), vec3(0.47, 0.56, 0.70), vI.y * 0.75 + 0.25 * B.r) * (0.62 + 0.38 * B.r);
         c += vec3(1.0, 0.9, 0.72) * (pow(s, 9.0) * 0.55 + pow(s, 60.0) * 1.3) * (1.0 - A.b * 0.85) * vI.x;                    // the edge lights up when the sun is behind the cloud
@@ -127,12 +127,12 @@ SD.Sky = (function () {
       for (let i = k.from; i < k.from + k.n; i++) {
         const o = i * 12, x = mx + data[o], y = data[o + 1] - c.y, z = mz + data[o + 2], r = data[o + 3], q = Math.sqrt(x * x + y * y + z * z); dist[i] = -1;
         if (sunny) { const t = x * SUN.x + y * SUN.y + z * SUN.z, w = (q * q - t * t) / (r * r * 0.8); if (w < 1 && t > -r * 0.5) deep += (1 - w) * 1.5; } if (close && q < r) wet = Math.max(wet, 1 - q / r);
-        if (q > FAR || (quality < 1 && i % 20 >= quality * 20)) continue; const f = x * fwd.x + y * fwd.y + z * fwd.z; if (q > r * 1.8 && f < q * cone - r * 1.8) continue; dist[i] = q; bins[1023 - Math.min(1023, Math.floor(Math.sqrt(q / FAR) * 1023)) + 1]++; n++;
+        if (q > FAR || q < 26 || (quality < 1 && i % 20 >= quality * 20) || (q < 240 && inside > 0.35 && i % 5 > 5.5 - inside * 4)) continue;      // (in a cloud you see almost nothing, so we draw less: that's faster) const f = x * fwd.x + y * fwd.y + z * fwd.z; if (q > r * 1.8 && f < q * cone - r * 1.8) continue; dist[i] = q; bins[1023 - Math.min(1023, Math.floor(Math.sqrt(q / FAR) * 1023)) + 1]++; n++;
       }
     }
     for (let i = 1; i <= 1024; i++) bins[i] += bins[i - 1]; const a = order.array; for (const k of clouds) if (!k.off) for (let i = k.from; i < k.from + k.n; i++) if (dist[i] >= 0) a[bins[1023 - Math.min(1023, Math.floor(Math.sqrt(dist[i] / FAR) * 1023))]++] = i;
     geo.instanceCount = n; order.updateRange.count = n; order.needsUpdate = true; puffs.visible = !!puffs.ready && n > 0;
-    inside = U.damp(inside, puffs.ready ? U.smooth(0.12, 0.62, wet) : 0, 7, dt); white.visible = inside > 0.01; white.material.uniforms.how.value = inside * 0.74; white.material.uniforms.near_.value = near;
+    inside = U.damp(inside, puffs.ready ? U.smooth(0.12, 0.62, wet) : 0, 7, dt); white.visible = inside > 0.01; white.material.uniforms.how.value = inside * 0.82; white.material.uniforms.near_.value = near;
 
     // the sun: where is it in the picture, and how bright?
     v4.set(SUN.x, SUN.y, SUN.z, 0).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix); const front = v4.w > 0.12, sx = v4.x / v4.w, sy = v4.y / v4.w, out = Math.max(Math.abs(sx), Math.abs(sy)), seen = front && out < 0.97;

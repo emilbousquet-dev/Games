@@ -11,7 +11,8 @@
   // ---------- set up the 3D ----------
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
-  SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene);
+  SD.renderer = renderer; renderer.localClippingEnabled = true; cam.layers.enable(1);
+  SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene); SD.Crash.build(scene);
   let sharp = 1.5;
   function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, sharp)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -42,21 +43,26 @@
     const v = P.vel, flying = !calm && (P.state === 'drop' || P.state === 'chute'), sp = flying ? v.length() : 0;
     const dir = v.clone().normalize(), aim = new THREE.Vector3();
     // the lines get longer when you go faster. Lines right in front of your eyes are hidden.
-    rush(dt, windLine, U.clamp((sp - 18) / 60, 0, 1), (o, b) => { aim.copy(o.position).add(dir); o.lookAt(aim); const near = b.p.dot(dir) > 0 && b.p.length() < 5 ? 0.001 : 1; o.scale.set(near, near, near * sp * 0.075 * b.k); });
+    rush(dt, windLine, U.clamp((sp - 18) / 60, 0, 1), (o, b) => { aim.copy(o.position).add(dir); o.lookAt(aim); const near = b.p.length() < (C.near < 0.25 ? 15 : b.p.dot(dir) > 0 ? 5 : 0) ? 0.001 : 1; o.scale.set(near, near, near * sp * 0.075 * b.k); });
     const high = P.pos.y - SD.World.landAt(P.pos.x, P.pos.z);
     rush(dt, wisps, P.state === 'drop' && flying ? U.smooth(20, 60, sp) * U.smooth(120, 420, high) : 0, (o, b) => { o.quaternion.copy(cam.quaternion); const s = U.smooth(12, 40, b.p.length()) * b.k + 0.001; o.scale.set(s * 22, s * 13, 1); });
   }
 
   // ---------- controls ----------
-  const keys = {}, look = { x: 0, y: 0, wait: 0 }, stick = { id: null, x: 0, y: 0 }, touch = { dive: false };
+  const keys = {}, look = { x: 0, y: 0 }, stick = { id: null, x: 0, y: 0 }, touch = { dive: false };
   let pressMain = false, hintFor = '';
-  const BIND = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'dive', ShiftRight: 'dive' };
+  const BIND = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'dive', ShiftRight: 'dive', KeyQ: 'lookL', KeyE: 'lookR' };
+  // the camera stays where you put it! It only goes back behind you in a new jump, or when you press C
+  let eyes = false; const lookBy = (x, y) => { look.x -= x; look.y = U.clamp(look.y + y, (eyes ? -1.35 : -0.7) - C.pitch, 1.45 - C.pitch); };
+  function useEyes(on) { eyes = on; look.y = 0; hintFor = ''; C.near = 0; if (!on && document.pointerLockElement) document.exitPointerLock(); say(on ? 'Through your own eyes' : 'Camera behind you', 1.1); }
+  function center() { look.y = 0; if (P.state === 'ground' && !eyes) { C.yaw = P.yaw; } look.x = 0; }
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (menuOpen) { if (e.code === 'Escape' && started) closeMenu(); return; }
     if (BIND[e.code]) { keys[BIND[e.code]] = true; e.preventDefault(); }
     if (e.repeat) return;
     if (e.code === 'Space') { pressMain = true; e.preventDefault(); }
+    else if (e.code === 'KeyV') useEyes(!eyes); else if (e.code === 'KeyC') center();
     else if (e.code === 'KeyR') goUp(); else if (e.code === 'KeyN') nextJump();
     else if (e.code === 'Escape' || e.code === 'KeyP') openMenu();
     else if (e.key === 'm' || e.key === 'M') say(Snd.toggle() ? 'Sound off' : 'Sound on');
@@ -73,26 +79,30 @@
     if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.55 && stick.id === null) {
       stick.id = e.pointerId; sx = e.clientX; sy = e.clientY; $('stick').hidden = false; $('stick').style.left = sx + 'px'; $('stick').style.top = sy + 'px'; $('knob').style.transform = '';
     } else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+    if (eyes && e.pointerType === 'mouse' && view.requestPointerLock && !document.pointerLockElement) { try { const q = view.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (er) { /* not allowed here: then you drag */ } }
     try { view.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
   });
+  document.addEventListener('mousemove', (e) => { if (document.pointerLockElement === view && !menuOpen && Math.abs(e.movementX) < 400) lookBy(e.movementX * 0.0028, e.movementY * 0.0024); });
   view.addEventListener('pointermove', (e) => {
+    if (document.pointerLockElement === view) return;
     if (e.pointerId === stick.id) {
       let dx = (e.clientX - sx) / 52, dy = (e.clientY - sy) / 52; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
       stick.x = dx; stick.y = -dy; $('knob').style.transform = `translate(${dx * 42}px,${dy * 42}px)`;
-    } else if (e.pointerId === lookId) { look.x -= (e.clientX - lx) * 0.006; look.y = U.clamp(look.y + (e.clientY - ly) * 0.005, -0.9, 0.9); look.wait = 1.2; lx = e.clientX; ly = e.clientY; }
+    } else if (e.pointerId === lookId) { lookBy((e.clientX - lx) * 0.006, (e.clientY - ly) * 0.005); lx = e.clientX; ly = e.clientY; }
   });
   const lift = (e) => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').hidden = true; } if (e.pointerId === lookId) lookId = null; };
   view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
   $('tMain').addEventListener('pointerdown', (e) => { e.preventDefault(); pressMain = true; });
   $('tDive').addEventListener('pointerdown', (e) => { e.preventDefault(); touch.dive = true; });
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('tDive').addEventListener(n, () => { touch.dive = false; });
-  $('tMenu').addEventListener('click', () => openMenu());
+  $('tMenu').addEventListener('click', () => openMenu()); $('tView').addEventListener('click', () => useEyes(!eyes));
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ---------- controller ----------
   // Left stick = move, A = jump out and open the parachute, RT = dive. Right stick = look around.
-  // Y = jump again, X = next jump, Start = menu. In the menu: left stick to choose, A to pick.
+  // Y = jump again, X = next jump, Start = menu, the small button on the left (View) = first person. Press the right stick = camera behind you.
+  // In the menu: left stick to choose, A to pick.
   const pad = { id: -1, x: 0, y: 0, dive: false, was: [], moved: false, seen: false, on: false };
   const usePad = (on) => { if (document.body.classList.toggle('controller', on) !== pad.on) { pad.on = on; hintFor = ''; } };
   addEventListener('keydown', () => usePad(false)); addEventListener('pointerdown', () => { usePad(false); if (started) Snd.start(); });
@@ -115,8 +125,8 @@
     } else {
       pad.x = x; pad.y = y; pad.dive = !!now[7];
       if (hit(0)) pressMain = true;
-      if (hit(3)) goUp(); else if (hit(2)) nextJump(); else if (hit(9)) openMenu();
-      const rx = axis(2), ry = axis(3); if (g.mapping === 'standard' && (rx || ry)) { look.x -= rx * 2.8 * dt; look.y = U.clamp(look.y + ry * 1.8 * dt, -0.9, 0.9); look.wait = 0.5; }
+      if (hit(3)) goUp(); else if (hit(2)) nextJump(); else if (hit(9)) openMenu(); else if (hit(8)) useEyes(!eyes); else if (hit(11)) center();
+      const rx = axis(2), ry = axis(3); if (g.mapping === 'standard' && (rx || ry)) lookBy(rx * 2.8 * dt, ry * 1.8 * dt);
     }
     pad.was = now;
   }
@@ -129,7 +139,7 @@
 
   function readInput() {
     const dead = (v) => (Math.abs(v) < 0.12 ? 0 : v);
-    const i = { x: U.clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + dead(stick.x) + pad.x, -1, 1), y: U.clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + dead(stick.y) + pad.y, -1, 1), dive: !!keys.dive || touch.dive || pad.dive, main: pressMain };
+    const i = { x: U.clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + dead(stick.x) + pad.x, -1, 1), y: U.clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + dead(stick.y) + pad.y, -1, 1), dive: !!keys.dive || touch.dive || pad.dive, main: pressMain, cam: C.yaw + look.x, eyes };
     pressMain = false; return i;
   }
 
@@ -140,7 +150,7 @@
   function goUp(i) {
     if (typeof i === 'number') ti = i;
     Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
-    SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); SD.Birds.reset(T[ti]); P.enterPlane(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0;
+    SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); SD.Crash.reset(); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0; shake = 0;
     say(T[ti].place.name, 1.6); snapCam = true;
   }
   function nextJump() { goUp((ti + 1) % T.length); }
@@ -183,7 +193,7 @@
     const row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
     $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(spot ? spot.name : on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
     $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + (save.best[id] || 0);
-    $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on);
+    $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on); if (document.pointerLockElement) document.exitPointerLock();
   }
 
   SD.emit = (name, e) => {
@@ -193,28 +203,48 @@
     if (name === 'hop') Snd.hop();
     if (name === 'bounce') { Snd.boing(); say('Boing!', 1); }
     if (name === 'volcano') { Snd.boom(); say('Volcano launch!', 1.6); }
-    if (name === 'splat') { J.over = true; J.points = 0; if (e.water) Snd.splash(); else Snd.splat(); say(e.water ? 'Belly flop!' : e.why === 'wall' ? 'Bonk!' : 'Splat!', 1.5, 'Open your parachute sooner'); }
+    if (name === 'splat') {
+      J.over = true; J.points = 0; shake = 1; $('msg').classList.remove('on'); SD.Crash.start(e, P.pos); text('why', e.kind === 'wall' ? 'Watch out for the houses' : 'Open your parachute sooner');
+      if (e.kind === 'water') { Snd.splash(); Snd.bubbles(); } else if (e.kind === 'head') Snd.slam(); else if (e.kind === 'wall') Snd.splat(); else Snd.belly(); Snd.wasted();
+    }
+    if (name === 'thud') { shake = 0.6; SD.Crash.thud(e, P.pos); if (e.water) { Snd.splash(); Snd.bubbles(); } else Snd.belly(); }
   };
 
   // ---------- camera ----------
-  const C = { yaw: 0, pitch: 0.3, dist: 20, up: 4, fov: 65, roll: 0 }; let snapCam = true, punch = 0;
+  const C = { yaw: 0, pitch: 0.3, dist: 20, up: 4, fov: 65, roll: 0, near: 1, wall: 1, lift: 0, was: '', eye: new THREE.Vector3() }, turnBy = (d) => { d %= Math.PI * 2; return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; }; let snapCam = true, punch = 0, shake = 0;
   function camera(dt) {
     const v = P.vel, hs = Math.hypot(v.x, v.z), sp = v.length(), st = P.state;
     let w = { pitch: 0.11, dist: 24, up: 4.5, fov: S.viewSlow, rate: 5 };
     if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 5.9 - P.dive * 1.3, up: 1.2, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
     else if (st === 'chute') w = { pitch: 0.42, dist: 21, up: 5.2, fov: S.viewSlow + (calm ? 0 : U.clamp(sp - 14, 0, 20) * 0.7), rate: 2.6 };
     else if (st === 'ground') w = { pitch: 0.13, dist: 5.6, up: 0.9, fov: S.viewSlow, rate: 4 };
-    else if (st === 'splat') w = { pitch: 0.7, dist: 8, up: 0.8, fov: S.viewSlow, rate: 6 };
-    if (look.wait > 0) look.wait -= dt; else if (lookId === null) { look.x = U.damp(look.x, 0, 3, dt); look.y = U.damp(look.y, 0, 3, dt); }
+    else if (st === 'splat') w = { pitch: P.crash.kind === 'water' ? 0.5 : 0.3, dist: 4.3, up: 0.4, fov: S.viewSlow, rate: 7 };
+    const mine = eyes && st !== 'splat';                 // first person: the camera is in your head (but in a crash you see yourself)
+    if (mine) { if (st === 'ground') w.pitch = 0.04; else if (st === 'chute') w.pitch = 0.3; else if (st === 'plane') w.pitch = 0.16; else { w.pitch = Math.min(w.pitch, 0.98); w.fov = Math.min(w.fov + 4, 92); } if (st !== 'drop') w.fov += 8; }
+    if (keys.lookL || keys.lookR) lookBy(((keys.lookR ? 1 : 0) - (keys.lookL ? 1 : 0)) * 2.4 * dt, 0);
+    if (st !== C.was) { if (C.was === 'ground' && !snapCam) { look.x = turnBy(C.yaw + look.x - P.yaw); C.yaw = P.yaw; } C.was = st; }
     const go = (k, to, r) => { C[k] = snapCam ? to : U.damp(C[k], to, r, dt); };
-    let dy = (P.yaw - C.yaw) % (Math.PI * 2); if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
-    C.yaw += dy * (snapCam ? 1 : 1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
+    // in the air the camera turns with you. On the ground it stands still, and you walk where it looks
+    if (snapCam) C.yaw = P.yaw; else if (st === 'splat') C.yaw += turnBy(P.yaw + (P.crash.kind === 'wall' && !P.crash.down ? 0.7 : 0.95) + P.timer * 0.1 - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st !== 'ground') C.yaw += turnBy(P.yaw - C.yaw) * (1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
     go('pitch', w.pitch, w.rate); go('dist', w.dist, w.rate); go('up', w.up, w.rate); go('fov', w.fov, st === 'chute' ? 6 : 4); go('roll', calm || st === 'ground' ? 0 : P.turn * 0.12, 5); snapCam = false;
     punch = Math.max(0, punch - dt * 2.2);
-    const a = C.yaw + look.x, q = U.clamp(C.pitch + look.y, -0.7, 1.45), cq = Math.cos(q), sq = Math.sin(q), fx = Math.sin(a), fz = Math.cos(a);
-    const cx = P.pos.x, cy = P.pos.y + (st === 'ground' ? 1.25 : 1.4), cz = P.pos.z;
-    cam.position.set(cx - fx * cq * C.dist + fx * sq * C.up, cy + sq * C.dist + cq * C.up, cz - fz * cq * C.dist + fz * sq * C.up);
-    const g = SD.World.floorAt(cam.position.x, cam.position.z, cam.position.y + 1).y + 1.6; if (cam.position.y < g) cam.position.y = g;
+    const a = C.yaw + look.x, q = U.clamp(C.pitch + look.y + (mine ? 0 : C.lift), mine ? -1.45 : -0.7, 1.5), cq = Math.cos(q), sq = Math.sin(q), fx = Math.sin(a), fz = Math.cos(a);
+    let see = 1; cam.layers[mine ? 'disable' : 'enable'](1);
+    if (mine) { const e = P.eye(tmp).sub(P.pos); if (C.near !== 0.22) C.eye.copy(e); else C.eye.lerp(e, 1 - Math.exp(-(st === 'ground' ? 30 : 14) * dt)); cam.position.copy(P.pos).add(C.eye); P.show(true); }
+    else {
+      const cx = P.pos.x, cy = P.pos.y + (st === 'ground' ? 1.25 : st === 'splat' ? 0.5 : 1.4), cz = P.pos.z, bx = -fx * cq * C.dist + fx * sq * C.up, by = sq * C.dist + cq * C.up, bz = -fz * cq * C.dist + fz * sq * C.up;
+      // never look through a wall: walk from you to the camera, and stop in front of the first wall
+      const n = Math.ceil(C.dist / (C.dist > 9 ? 0.7 : 0.35)), up = Math.min(0.9, C.up * 0.4), clear = (x, y, z) => { for (let i = 1; i <= n; i++) { const k = i / n; if (SD.World.inWall(cx + x * k, cy + up + (y - up) * k, cz + z * k, 0.35)) return (i - 1) / n; } return 1; };
+      if (P.pos.y - SD.World.landAt(cx, cz) < 380) {
+        see = clear(bx, by, bz);
+        // a wall right behind you? Then the camera goes up and looks down on you
+        if (st === 'ground' || st === 'splat') { let l = 0; const base = q - C.lift; if (C.lift > 0.02 || see * C.dist < 2.4) for (const t of [0, 0.4, 0.8, 1.15]) { const a_ = Math.min(1.5, base + t), c_ = Math.cos(a_), s_ = Math.sin(a_); l = t; if (clear(-fx * c_ * C.dist + fx * s_ * C.up, s_ * C.dist + c_ * C.up, -fz * c_ * C.dist + fz * s_ * C.up) * C.dist >= 2.4) break; } C.lift = U.damp(C.lift, l, 6, dt); } else C.lift = U.damp(C.lift, 0, 4, dt);
+      } else C.lift = 0;
+      C.wall = see < C.wall ? see : U.damp(C.wall, see, 4, dt); see = Math.max(C.wall, 0.25 / C.dist); cam.position.set(cx + bx * see, cy + by * see, cz + bz * see); P.show(C.dist * see > 1.15);
+      const g = SD.World.floorAt(cam.position.x, cam.position.z, cam.position.y + 1).y + (see < 0.5 ? 0.9 : st === 'ground' || st === 'splat' ? 0.5 : 1.6); if (cam.position.y < g) cam.position.y = g;
+    }
+    if (shake > 0) { shake = Math.max(0, shake - dt * 2.4); if (!calm) { const k = shake * shake * 0.35; cam.position.x += (Math.random() - 0.5) * k; cam.position.y += Math.random() * k * 0.7; cam.position.z += (Math.random() - 0.5) * k; } }
+    const nr = mine ? 0.22 : C.dist * see < 4 ? 0.3 : 1; if (C.near !== nr) { C.near = cam.near = nr; cam.updateProjectionMatrix(); }
     cam.rotation.set(0, 0, 0); cam.lookAt(cam.position.x + fx * cq, cam.position.y - sq, cam.position.z + fz * cq); cam.rotateZ(-C.roll);
     const f = C.fov + (calm ? 0 : punch * 7); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
@@ -224,20 +254,20 @@
   function say(t, secs, small) { $('say').textContent = t; $('small').textContent = small || ''; $('msg').classList.add('on'); sayT = secs || 1.2; }
   function pop(t) { const e = $('pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); popT = 1; }
   const HINTS = {
-    plane: [['Space', 'jump'], ['A D', 'steer the plane']],
+    plane: [['Space', 'jump'], ['A D', 'steer the plane'], ['V', 'first person']],
     drop: [['A D', 'turn'], ['W', 'fly far'], ['S', 'brake'], ['Shift', 'dive'], ['Space', 'parachute']],
     chute: [['A D', 'turn'], ['W', 'fast and steep'], ['S', 'float, and land softly']],
-    ground: [['R', 'jump again'], ['N', 'next jump'], ['W A S D', 'walk around']],
-    splat: [],
+    ground: [['W A S D', 'walk'], ['Q E', 'turn the camera'], ['V', 'first person'], ['R', 'jump again'], ['N', 'next jump']],
+    splat: [['Space', 'try again']],
   };
   const PAD_HINTS = {
-    plane: [['A', 'jump'], ['Left stick', 'steer the plane']],
+    plane: [['A', 'jump'], ['Left stick', 'steer the plane'], ['View', 'first person']],
     drop: [['Left stick', 'turn, fly far, brake'], ['RT', 'dive'], ['A', 'parachute']],
     chute: [['Left stick', 'turn'], ['Up', 'fast and steep'], ['Down', 'float, and land softly']],
-    ground: [['Y', 'jump again'], ['X', 'next jump'], ['Left stick', 'walk around']],
-    splat: [],
+    ground: [['Left stick', 'walk'], ['Right stick', 'turn the camera'], ['View', 'first person'], ['Y', 'jump again'], ['X', 'next jump']],
+    splat: [['A', 'try again']],
   };
-  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: '' };
+  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: 'Again' };
   const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   function hud(dt) {
     const st = P.state, floor = SD.World.floorAt(P.pos.x, P.pos.z, P.pos.y).y, high = Math.max(0, P.pos.y - floor), sp = st === 'plane' ? S.planeSpeed : P.vel.length();
@@ -289,7 +319,7 @@
   }
   $('jumps').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; begin(); closeMenu(); goUp(+b.dataset.i); });
   function begin() { Snd.start(); started = true; $('play').textContent = 'Keep flying'; }
-  function openMenu() { menuOpen = true; letGo(); drawJumps(); $('menu').hidden = false; $('hud').hidden = true; Snd.air(0, 'x', true); }
+  function openMenu() { menuOpen = true; letGo(); if (document.pointerLockElement) document.exitPointerLock(); drawJumps(); $('menu').hidden = false; $('hud').hidden = true; Snd.air(0, 'x', true); }
   function closeMenu() { menuOpen = false; $('menu').hidden = true; $('hud').hidden = false; last = performance.now(); if (document.activeElement) document.activeElement.blur(); }
   $('play').addEventListener('click', () => { const first = !started; begin(); closeMenu(); if (first) goUp(ti); });
   $('again').addEventListener('click', () => goUp()); $('nextJump').addEventListener('click', nextJump);
@@ -298,6 +328,7 @@
   let last = performance.now(), time = 0;
   const NONE = { x: 0, y: 0, dive: false, main: false };
   function tick(dt, inp) {
+    if (P.state === 'splat' && P.timer < 0.28 && !calm) dt *= 0.4;         // slow motion, right when you hit the ground
     time += dt;
     // small steps, so you can never fall through the floor
     let left = dt; const press = inp.main;
@@ -306,16 +337,29 @@
       was.copy(P.pos); was.y += 1.2; P.step(h, { ...inp, main: press && first }); now.copy(P.pos); now.y += 1.2;
       if (P.state === 'drop' || P.state === 'chute') checkRings();
     }
-    if (P.state === 'splat' && P.timer > 1.4) goUp();
+    if (P.state === 'splat' && (P.timer > P.crash.end || (press && P.timer > 0.9))) goUp();
   }
   // Is this computer or phone having a hard time? Then draw a bit less far and less sharp, so it stays smooth.
-  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8]]; let easy = 0, slow = [], slowTime = 0;
+  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8], [0.4, 0.62]]; let easy = 0, slow = [], slowTime = 0, before = 0, useless = 0;
   function keepSmooth(ms) {
     if (SD.testing || menuOpen || ms > 5000) return;                    // (a very long frame = you were in another tab)
-    slow.push(ms); slowTime += ms; if (slow.length < 100 && (slowTime < 5000 || slow.length < 5)) return;
+    slow.push(ms); slowTime += ms; if (slow.length < 45 && (slowTime < 2200 || slow.length < 5)) return;
     const usual = slow.sort((a, b) => a - b)[slow.length >> 1]; slow = []; slowTime = 0;     // the middle one, so one little hiccup doesn't count
-    if (usual < 25 || easy === EASIER.length - 1) return;
-    easy = Math.min(EASIER.length - 1, easy + (usual > 70 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer); SD.Sky.setQuality(far);
+    if (usual < 21 || easy === EASIER.length - 1) return;
+    if (before && usual > before * 0.93 && usual < 40) { if (++useless > 1) return; } else useless = 0; before = usual;         // it doesn't help? Then this screen is just slow, so keep it beautiful
+    easy = Math.min(EASIER.length - 1, easy + (usual > 60 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer); SD.Sky.setQuality(far);
+  }
+  // The first time the graphics card draws something new (a cloud from the inside, your parachute, a person) it has to think for a moment: that was the lag!
+  // So we draw everything once in ONE tiny pixel, a few things at a time, before you need it.
+  const known = new Set(), cold = [], warmCam = new THREE.PerspectiveCamera(60, 1, 0.1, 9000); warmCam.layers.set(5); let warmT = 0, warmed = 0;
+  function warmUp(dt) {
+    const calmNow = menuOpen || P.state === 'plane';
+    if (!cold.length && (warmT -= dt) < 0) { warmT = calmNow ? 0.3 : 1; scene.traverse((o) => { if (o.isLight) o.layers.enable(5); if (!(o.isMesh || o.isPoints || o.isLine) || !o.material) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { const id = m.uuid + (o.isInstancedMesh ? 'i' : '') + (o.instanceColor ? 'c' : ''); if (!known.has(id)) { known.add(id); if (!cold.includes(o)) cold.push(o); } } }); }
+    if (!cold.length) return; const back = [], put = (o, k, v) => { back.push([o, k, o[k]]); o[k] = v; }; let shadow = false;
+    for (const o of cold.splice(0, calmNow ? 6 : 2)) { let root = o; while (root.parent) root = root.parent; if (root !== scene) continue; warmed++; o.layers.enable(5); back.push([o]); put(o, 'frustumCulled', false); if (o.isInstancedMesh && o.count < 1) put(o, 'count', 1); if (o.castShadow && calmNow) shadow = true; for (let q = o; q; q = q.parent) if (!q.visible) put(q, 'visible', true); }
+    const auto = renderer.autoClear; renderer.autoClear = false; renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); warmCam.position.copy(cam.position); if (shadow) renderer.shadowMap.needsUpdate = true;
+    const bg = scene.background; scene.background = null; renderer.render(scene, warmCam); scene.background = bg; renderer.setScissorTest(false); renderer.autoClear = auto; if (shadow) renderer.shadowMap.needsUpdate = true;
+    for (const [o, k, v] of back.reverse()) if (k) o[k] = v; else o.layers.disable(5);
   }
   function frame(t) {
     requestAnimationFrame(frame); keepSmooth(t - last);
@@ -323,14 +367,15 @@
     if (menuOpen && started) { renderer.render(scene, cam); return; }       // paused
     const inp = menuOpen ? NONE : readInput();
     if (!SD.testing) tick(dt, inp);
-    if (menuOpen && P.plane.pos.distanceTo(tmp.set(T[ti].exit.x, T[ti].exit.y, T[ti].exit.z)) > 900) { P.enterPlane(T[ti]); snapCam = true; }
-    P.draw(dt, time, inp); camera(dt); SD.World.update(dt, time, P.pos, next()); SD.HD.update(renderer, dt, P.pos, P.pos.y - SD.World.landAt(P.pos.x, P.pos.z), false); SD.Sky.update(renderer, cam, dt, SD.World.map, C.dist + 4); SD.Birds.update(dt, time, P.pos, P.state, P.vel.length()); windLines(dt);
+    if (menuOpen && P.plane.pos.distanceTo(tmp.set(T[ti].exit.x, T[ti].exit.y, T[ti].exit.z)) > 900) { P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); snapCam = true; }
+    const slowly = P.state === 'splat' && P.timer < 0.28 && !calm ? dt * 0.4 : dt; P.draw(slowly, time, inp); camera(dt); P.arms(dt, time, cam, C.near === 0.22); SD.Crash.update(slowly, cam); SD.World.update(dt, time, P.pos, next()); SD.HD.update(renderer, dt, P.pos, P.pos.y - SD.World.landAt(P.pos.x, P.pos.z), false); SD.Sky.update(renderer, cam, dt, SD.World.map, C.near < 0.25 ? 1.5 : C.dist * C.wall + 4); SD.Birds.update(dt, time, P.pos, P.state, P.vel.length()); windLines(dt);
     if (!menuOpen) { hud(dt); Snd.air(P.vel.length(), P.state, false); }
+    warmUp(dt);
     renderer.render(scene, cam);
   }
-  drawJumps(); SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); SD.Birds.reset(T[ti]); P.enterPlane(T[ti]);
+  drawJumps(); SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]);
   SD.cam = cam;
-  SD.game = { get easy() { return easy; }, tick, goUp, J, next, T, get ti() { return ti; }, save };
+  SD.game = { get easy() { return easy; }, get cold() { return cold.length; }, get warmed() { return warmed; }, get eyes() { return eyes; }, useEyes, look, C, tick, goUp, J, next, T, get ti() { return ti; }, save };
   $('play').disabled = false; $('play').textContent = 'Play';
   requestAnimationFrame(frame);
 })();

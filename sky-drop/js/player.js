@@ -7,7 +7,7 @@ SD.Player = (function () {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
   const plane = { pos: new THREE.Vector3(), yaw: 0, turn: 0 };
   let state = 'plane', yaw = 0, turn = 0, dive = 0, open = 0, timer = 0, water = false, run = 0, topSpeed = 0, dropTime = 0, trailT = 0;
-  let rig, body, you, canopy, shadow, marker, planeMesh, prop; const BIG = 1.08;
+  let rig, body, you, canopy, shadow, marker, planeMesh, prop; const BIG = 1;
   const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
   const fwd = () => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
@@ -24,7 +24,7 @@ SD.Player = (function () {
     // a box with round edges
     const soft = (w, h, d, m, x, y, z, parent, r = 0.09) => { const s = new THREE.Shape(), a = w / 2 - r, b = h / 2 - r; s.absarc(a, b, r, 0, 1.571); s.absarc(-a, b, r, 1.571, 3.142); s.absarc(-a, -b, r, 3.142, 4.712); s.absarc(a, -b, r, 4.712, 6.283); const g = new THREE.ExtrudeGeometry(s, { depth: d - r, bevelSize: r * 0.5, bevelThickness: r * 0.5, bevelSegments: 4, curveSegments: 6 }); g.translate(0, 0, -(d - r) / 2); return put(g, m, x, y, z, parent); };
     const black = suit('#20242c');
-    you = SD.buildYou(); body.add(you.group); body.scale.setScalar(BIG);
+    you = SD.buildYou(); body.add(you.group); scene.add(you.arms); body.scale.setScalar(BIG);
 
     // the parachute: 9 cells full of air, sewn together, and thin strings
     canopy = new THREE.Group(); rig.add(canopy);
@@ -74,7 +74,21 @@ SD.Player = (function () {
     SD.emit('jump');
   }
   function openChute() { state = 'chute'; open = 0; SD.emit('open', { high: pos.y - W().floorAt(pos.x, pos.z, pos.y).y }); }
-  function splat(why) { state = 'splat'; timer = 0; vel.set(0, 0, 0); SD.emit('splat', { water, why }); }
+  // ---------- crashing ----------
+  // head = you dive into the ground like a dart, belly = you fall flat on your tummy, water = splash and you sink, wall = bonk, and you slide down
+  const crash = { kind: '', end: 0, floor: 0, vx: 0, vz: 0, vy: 0, down: 0, wall: null };
+  function splat(why, wall) {
+    if (why === 'wall') water = false; const head = dive > 0.5 && state === 'drop', slide = Math.min(3.2, Math.hypot(vel.x, vel.z) * 0.08), f = fwd(); crash.kind = why === 'wall' ? 'wall' : water ? 'water' : head ? 'head' : 'belly'; crash.head = head; crash.end = { wall: 4, water: 4.2, head: 3.6, belly: 3.2 }[crash.kind];
+    crash.vx = f.x * slide; crash.vz = f.z * slide; crash.vy = 0; crash.down = 0; crash.wall = wall; crash.floor = W().floorAt(pos.x, pos.z, pos.y + 0.5).y; if (crash.kind === 'head' || crash.kind === 'water') crash.vx = crash.vz = 0; if (wall) yaw = Math.atan2(-wall.x, -wall.z);
+    state = 'splat'; timer = 0; vel.set(0, 0, 0); SD.emit('splat', { water, why, kind: crash.kind, head, floor: crash.floor });
+  }
+  function stepCrash(dt) {
+    timer += dt; const c = crash;
+    if (c.kind === 'wall' && !c.down && timer > 0.35) {        // fall down along the wall
+      c.vy -= 22 * dt; pos.y += c.vy * dt; if (c.wall) { pos.x += c.wall.x * 0.8 * dt; pos.z += c.wall.z * 0.8 * dt; } const g = W().floorAt(pos.x, pos.z, pos.y + 1); if (pos.y <= g.y) { pos.y = c.floor = g.y; water = g.water; c.down = timer; c.end = timer + (water ? 3 : 2.3); SD.emit('thud', { water, floor: g.y }); }
+    }
+    if (c.vx || c.vz) { const x = pos.x, z = pos.z, k = Math.exp(-3.2 * dt); pos.x += c.vx * dt; pos.z += c.vz * dt; c.vx *= k; c.vz *= k; if (W().bump(pos) || Math.abs(W().floorAt(pos.x, pos.z, pos.y + 0.5).y - c.floor) > 0.6) { pos.x = x; pos.z = z; c.vx = c.vz = 0; } else pos.y = c.floor = W().floorAt(pos.x, pos.z, pos.y + 0.5).y; }
+  }
   function touchDown() {
     const down = -vel.y, wasChute = state === 'chute';
     state = 'ground'; vel.set(0, 0, 0); open = 0;
@@ -124,9 +138,16 @@ SD.Player = (function () {
   }
 
   function stepGround(dt, inp) {
+    if (inp.cam !== undefined) {           // you walk where the camera looks: forward is always away from you
+      const go = Math.min(1, Math.hypot(inp.x, inp.y)), a = inp.cam - Math.atan2(inp.x, inp.y), sp = go * S.runSpeed * (water ? 0.5 : 1) * (inp.eyes && inp.y < -0.3 ? 0.6 : 1), to = inp.eyes ? inp.cam : go > 0.05 ? a : yaw; let d = (to - yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
+      yaw += d * (inp.eyes ? 1 : 1 - Math.exp(-13 * dt)); turn = near(turn, 0, 6, dt); vel.x = near(vel.x, Math.sin(a) * sp, 9, dt); vel.z = near(vel.z, Math.cos(a) * sp, 9, dt); fall(dt, inp); return;
+    }
     yaw -= inp.x * 2.7 * dt; turn = near(turn, inp.x, 6, dt);
     const f = fwd(), sp = inp.y * S.runSpeed * (water ? 0.5 : 1) * (inp.y < 0 ? 0.6 : 1);
     vel.x = near(vel.x, f.x * sp, 9, dt); vel.z = near(vel.z, f.z * sp, 9, dt);
+    fall(dt, inp);
+  }
+  function fall(dt, inp) {
     vel.y -= 26 * dt;
     const fl = W().floorAt(pos.x, pos.z, pos.y);
     if (pos.y <= fl.y + 0.05 && inp.main) { vel.y = S.jumpPower; SD.emit('hop'); }
@@ -137,7 +158,7 @@ SD.Player = (function () {
     if (state === 'plane') { stepPlane(dt, inp); return; }
     // the plane flies away
     plane.pos.x += Math.sin(plane.yaw) * S.planeSpeed * dt; plane.pos.z += Math.cos(plane.yaw) * S.planeSpeed * dt;
-    if (state === 'splat') { timer += dt; return; }
+    if (state === 'splat') { stepCrash(dt); return; }
     if (state === 'drop') stepDrop(dt, inp); else if (state === 'chute') stepChute(dt, inp); else stepGround(dt, inp);
 
     const oldY = pos.y;
@@ -157,7 +178,7 @@ SD.Player = (function () {
     }
     const hit = W().bump(pos);
     if (hit) {
-      if (state === 'drop' && speed > 24) return splat('wall');
+      if (state === 'drop' && speed > 24) return splat('wall', hit);
       pos.x += hit.x * hit.push; pos.z += hit.z * hit.push;
       const into = vel.x * hit.x + vel.z * hit.z;
       if (into < 0) { const back = state === 'chute' ? 1.5 : 1; vel.x -= hit.x * into * back; vel.z -= hit.z * into * back; }
@@ -173,6 +194,21 @@ SD.Player = (function () {
     }
   }
 
+  // what does your body do in a crash? (timer = seconds since you hit something)
+  function crashPose() {
+    const c = crash, t = timer, ease = (a, b) => U.smooth(a, b, t), lie = 0.15; pose.swing = 0; let p = [['limp', 1]], rate = 14;
+    if (c.kind === 'head') {                     // stuck with your head in the ground, legs in the air... and then you fall over
+      const over = ease(1.25, 1.85) ** 1.6, hop = t > 1.85 ? Math.abs(Math.sin((t - 1.85) * 11)) * 0.13 * Math.exp(-(t - 1.85) * 6) : 0, kick = Math.sin(t * 15) * Math.exp(-t * 0.7); pose.lean = Math.PI + Math.sin(t * 24) * 0.16 * Math.exp(-t * 3.2) + over * Math.PI / 2; pose.roll = Math.sin(t * 19) * 0.10 * Math.exp(-t * 2.5) * (1 - over); pose.up = U.lerp(0.60, lie, over) + hop; p = over > 0.35 ? [['limp', 1]] : [['kickA', 0.5 + kick * 0.5], ['kickB', 0.5 - kick * 0.5]]; rate = over > 0.35 ? 9 : 20;
+    } else if (c.kind === 'water') {             // you float for a moment, and then you sink
+      const s = ease(1.1, 4.2); pose.lean = Math.PI / 2 - s * 0.75; pose.roll = Math.sin(t * 1.3) * 0.12 + s * 0.4; pose.up = t < 0.3 ? -0.35 * Math.sin(t / 0.3 * Math.PI) : 0.02 + Math.sin(t * 2.6) * 0.05 - s * 2.1; p = t < 0.12 ? [['smack', 1]] : [['flat', 1 - s], ['sink', s + 0.001]]; rate = t < 0.12 ? 30 : 5;
+    } else if (c.kind === 'wall' && !c.down) { pose.lean = 0.06 - Math.min(1.5, Math.max(0, t - 0.35) * 1.6); pose.roll = Math.max(0, t - 0.35) * 0.7; pose.up = you.hipsUp; p = t < 0.35 ? [['flat', 1]] : [['sink', 1]]; rate = t < 0.35 ? 40 : 7; }
+    else {                                       // flat on your tummy (or on your back, after a wall): one big bounce and a small one
+      const u = t - (c.kind === 'wall' ? c.down : 0), b = u < 0.42 ? Math.sin(u / 0.42 * Math.PI) * 0.42 : u < 0.66 ? Math.sin((u - 0.42) / 0.24 * Math.PI) * 0.10 : 0, sign = c.kind === 'wall' ? -1 : 1; if (c.kind === 'wall' && water) { pose.up = 0.02 - U.smooth(0.6, 3, u) * 2; pose.lean = -Math.PI / 2; } else { pose.lean = sign * Math.PI / 2 + Math.sin(Math.min(1, u / 0.42) * Math.PI) * 0.14; pose.roll = near(pose.roll, 0, 12, 0.016) + (u < 0.42 ? Math.sin(u / 0.42 * Math.PI) * 0.02 : 0); pose.up = lie + b; }
+      p = u < 0.10 ? [[sign > 0 ? 'smack' : 'limp', 1]] : [[sign > 0 ? 'flat' : 'limp', 1]]; rate = u < 0.10 ? 40 : 11;
+    }
+    return { pose: p, rate };
+  }
+
   // ---------- the look: poses and leaning (the poses themselves are in you.js) ----------
   const pose = { lean: 0, roll: 0, swing: 0, up: 1.3, w: 0, s: 0 }; let was_ = '';
   function draw(dt, time, inp) {
@@ -180,16 +216,16 @@ SD.Player = (function () {
     let want; d('w', Math.max(0, inp.y), 8); d('s', Math.max(0, -inp.y), 8);
     if (state === 'drop') {
       d('lean', Math.PI / 2 + (pose.w * 0.35 - pose.s * 0.4) * (1 - dive) + dive * 1.15, 7); d('roll', turn * 0.75, 9); d('swing', 0, 9); d('up', 1.3, 6);
-      want = { pose: [['arch', (1 - dive) * (1 - pose.w) * (1 - pose.s) + 0.001], ['track', pose.w * (1 - dive)], ['brake', pose.s * (1 - dive)], ['dive', dive]], lean: -turn * 0.55 * (1 - dive), shake: U.clamp(sp / 70, 0, 1.3), rate: 8 };
+      want = { pose: [['arch', (1 - dive) * (1 - pose.w) * (1 - pose.s) + 0.001], ['track', pose.w * (1 - dive)], ['brake', pose.s * (1 - dive)], ['dive', dive]], lean: turn * 0.55 * (1 - dive), shake: U.clamp(sp / 70, 0, 1.3), rate: 8 };
     } else if (state === 'chute') {
       d('lean', 0.05, 4); d('roll', turn * 0.62, 4); d('swing', U.clamp((-vel.y - 6) * 0.03, -0.25, 0.35) - (1 - open) * 0.5, 4); d('up', 1.3, 6);
-      want = { pose: [['chute', 1 - pose.s * 0.9], ['pull', pose.s * 0.9]], lean: -turn * 0.5, shake: 0.22, rate: 6 };
-    } else if (state === 'splat') { pose.lean = Math.PI / 2; pose.roll = 0; pose.swing = 0; pose.up = 0.2; want = { pose: [['flat', 1]], rate: 20 }; }
+      want = { pose: [['chute', 1 - pose.s * 0.9], ['pull', pose.s * 0.9]], lean: turn * 0.5, shake: 0.22, rate: 6 };
+    } else if (state === 'splat') want = crashPose();
     else {
       const v = Math.hypot(vel.x, vel.z), wet = water && state === 'ground'; d('roll', 0, 9); d('swing', 0, 9); d('up', wet ? hips - 1.0 : hips, 12);
       d('lean', state === 'plane' ? 0 : wet ? 0.5 : v * 0.014, 9); want = state === 'plane' ? { pose: [['surf', 1]], lean: Math.sin(time * 1.7) * 0.12 + plane.turn * 0.3, shake: 0.5, rate: 6 } : wet ? { pose: [['swim', 1]], lean: Math.sin(time * 5) * 0.3, rate: 6 } : { run, speed: v, rate: 14 };
     }
-    you.update(dt, { ...want, time, snap: was_ === '' }); was_ = state;
+    you.update(dt, { ...want, time, snap: was_ === '' }); was_ = state; you.clip(state === 'splat' ? crash.floor + (water ? 0.03 : -0.02) : null);
     rig.position.set(pos.x, pos.y + pose.up, pos.z); rig.rotation.set(pose.swing, yaw, pose.roll); body.rotation.x = pose.lean;
     canopy.visible = state === 'chute';
     if (canopy.visible) { const o = 1 - Math.pow(1 - open, 3), pop = 1 + Math.sin(open * Math.PI) * 0.18; canopy.scale.set((0.1 + o * 0.9) * pop, 0.4 + o * 0.6, 0.15 + o * 0.85); }
@@ -199,7 +235,7 @@ SD.Player = (function () {
     if (state === 'plane') rig.rotation.z = plane.turn * 0.4;
 
     const fl = W().floorAt(pos.x, pos.z, pos.y), high = pos.y - fl.y;
-    you.shadow(fl.y, state === 'plane' ? 0 : (1 - U.smooth(25, 110, high)) * (1 - SD.Sky.shade * 0.85));       // (no shadow when you stand in the shade of a house)
+    you.shadow(fl.y, state === 'plane' || (state === 'splat' && water) ? 0 : (1 - U.smooth(25, 110, high)) * (1 - SD.Sky.shade * 0.85));       // (no shadow when you stand in the shade of a house)
     shadow.visible = state !== 'plane' && high < 500 && high > 20; shadow.material.opacity = 0.35 * U.smooth(20, 60, high); shadow.position.set(pos.x, fl.y + 0.15, pos.z); shadow.scale.setScalar(1 + Math.min(high, 300) * 0.03);
     marker.visible = state === 'chute' && open === 1;
     if (marker.visible && (trailT -= dt) < 0) {
@@ -210,9 +246,21 @@ SD.Player = (function () {
     }
   }
 
+  // where are your eyes?
+  function eye(v) { if (state === 'ground' || state === 'plane') return v.set(pos.x + Math.sin(yaw) * 0.12, pos.y + (water && state === 'ground' ? 0.55 : 1.62) + (state === 'ground' ? Math.abs(Math.sin(run * 1.6)) * 0.04 : 0), pos.z + Math.cos(yaw) * 0.12); rig.updateMatrixWorld(true); return you.eye(v); }
+  // first person: what do your arms do?
+  function arms(dt, time, cam, on) {
+    if (!on || state === 'splat') return you.eyesArms(dt, cam, null); const v = Math.hypot(vel.x, vel.z), wet = water && state === 'ground', go = U.smooth(0.5, 5, v), w = pose.w, s = pose.s;
+    if (state === 'drop') return you.eyesArms(dt, cam, { time, pose: [['fall', (1 - dive) * (1 - w) * (1 - s) + 0.001], ['far', w * (1 - dive)], ['slow', s * (1 - dive)], ['fast', dive]], lean: turn * 0.45 * (1 - dive * 0.6), shake: U.clamp(vel.length() / 60, 0, 1.6), rate: 8 });
+    if (state === 'chute') return you.eyesArms(dt, cam, { time, pose: [['chute', 1 - s * 0.9], ['pull', s * 0.9]], lean: turn * 0.7, shake: 0.2, rate: 7, hold: open > 0.25 ? 1 : 0 });
+    if (state === 'plane') return you.eyesArms(dt, cam, { time, pose: [['plane', 1]], lean: Math.sin(time * 1.7) * 0.16 + plane.turn * 0.4, shake: 0.5, rate: 6 });
+    if (wet) return you.eyesArms(dt, cam, { time, pose: [['swim', 1]], lean: Math.sin(time * 4) * (0.15 + go * 0.5), rate: 8, bob: Math.sin(time * 2) * 0.02 });
+    return you.eyesArms(dt, cam, { time, pose: [['stand', 1 - go], ['run', go + 0.001]], lean: Math.sin(run * 1.6) * 0.42 * go, rate: 16, bob: Math.abs(Math.sin(run * 1.6)) * 0.02 * go + Math.sin(time * 1.5) * 0.004 + (vel.y > 1 ? 0.03 : 0) });
+  }
+  const head = (v) => { rig.updateMatrixWorld(true); return you.eye(v, -0.1); };
   return {
-    build, step, draw, enterPlane, pos, vel, plane,
-    get state() { return state; }, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get turn() { return turn; }, get dive() { return dive; }, get open() { return open; },
+    build, step, draw, enterPlane, eye, head, arms, crash, show(k) { rig.visible = k; }, pos, vel, plane,
+    get you() { return you; }, get state() { return state; }, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get turn() { return turn; }, get dive() { return dive; }, get open() { return open; },
     get timer() { return timer; }, get water() { return water; }, get topSpeed() { return topSpeed; }, get dropTime() { return dropTime; },
   };
 })();

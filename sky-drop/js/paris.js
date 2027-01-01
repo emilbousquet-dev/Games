@@ -59,6 +59,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   HD.get('detail', 'js/photos/detail.js', (im) => { if (im) photos.detail.value = HD.texture(im, false, 8); });
   // these lines of shader find the color of the photo at any place. "piece" is the sharp photo, if we have it
   const PHOTO = `uniform sampler2D cityMap, pieceMap; uniform vec4 frame, piece;
+    uniform sampler2D greenMap;
     vec3 photoAt(vec2 p) {
       vec2 en = vec2(p.x + p.y, p.x - p.y) * 0.70710678, q = (p - piece.xy) / 1000.0; vec2 c = vec2((en.x - frame.x) / (frame.y - frame.x), (frame.w - en.y) / (frame.w - frame.z));
       vec3 far_ = texture2D(cityMap, c).rgb, near_ = texture2D(pieceMap, q).rgb; bool in_ = q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0;
@@ -70,6 +71,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       Object.assign(s.uniforms, photos, own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; uniform sampler2D detail; ${PHOTO}`).replace('#include <color_fragment>', `
         vec3 pic = photoAt(vSpot.xz); float away = length(cameraPosition - vSpot), close_ = 1.0 - smoothstep(25.0, 150.0, away);
+        // trees hang over the streets in the photo. Close to you that looks like grass on the road, and the shadows in the photo look like black spots. So make it stone
+        vec2 zone = texture2D(greenMap, (vSpot.xz - piece.xy) / 1000.0).rg * piece.z; float l0 = dot(pic, vec3(0.333)), leaf = max(0.86, smoothstep(0.0, 0.05, (pic.g - max(pic.r, pic.b)) / (l0 + 0.05))) * zone.g * (1.0 - zone.r) * (1.0 - smoothstep(140.0, 420.0, away)); pic = mix(pic, vec3(1.07, 1.0, 0.90) * mix(l0, 0.20, 0.74), leaf);
         if (close_ > 0.0) {      // very close: add grass, gravel or asphalt, because a photo from a plane can't show those
           vec3 d1 = texture2D(detail, vSpot.xz / 2.6).rgb, d2 = texture2D(detail, vSpot.zx / 11.0 + 0.37).rgb; float lum = dot(pic, vec3(0.333)), green = smoothstep(0.02, 0.09, (pic.g - max(pic.r, pic.b)) / (lum + 0.05)), sand = (1.0 - green) * smoothstep(0.10, 0.30, (pic.r - pic.b) / (lum + 0.05));
           vec3 w = vec3(green, sand, max(0.0, 1.0 - green - sand)); float t = dot(d1, w) * 2.0, t2 = dot(d2, w) * 2.0; pic *= mix(1.0, t * mix(1.0, t2, 0.6), close_ * 0.85);
@@ -79,25 +82,25 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     };
     return m;
   };
-  const none = { pieceMap: { value: HD.blank(0, 0, 0) }, piece: { value: new THREE.Vector4(0, 0, 0, 0) } };
+  const none = { greenMap: { value: HD.blank(0, 0, 0) }, pieceMap: { value: HD.blank(0, 0, 0) }, piece: { value: new THREE.Vector4(0, 0, 0, 0) } };
   const city = add(new THREE.PlaneGeometry(EA - WE, NO - SO), groundMat(none), (EA + WE + NO + SO) / 2 * Q, 0, (EA + WE - NO - SO) / 2 * Q); city.rotation.set(-Math.PI / 2, 0, -Math.PI / 4); city.renderOrder = -20; city.receiveShadow = true;
   const pieces = new Map(), flatQuad = new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2); let busy = 0;
-  for (const id of SD.PHOTOS || []) { const [i, j] = id.slice(1).split('_').map(Number); pieces.set(i * 1000 + j, { id, x: i * 1000 + 500, z: j * 1000 + 500, state: 'far', uni: { pieceMap: { value: none.pieceMap.value }, piece: { value: new THREE.Vector4(i * 1000, j * 1000, 0, 0) } } }); }
+  for (const id of SD.PHOTOS || []) { const [i, j] = id.slice(1).split('_').map(Number); pieces.set(i * 1000 + j, { id, x: i * 1000 + 500, z: j * 1000 + 500, state: 'far', uni: { greenMap: { value: none.greenMap.value }, pieceMap: { value: none.pieceMap.value }, piece: { value: new THREE.Vector4(i * 1000, j * 1000, 0, 0) } } }); }
   function streamPhotos(p) {
     let best = null, bd = 2100 * near_;
     for (const q of pieces.values()) {
       const d = Math.max(Math.abs(q.x - p.x), Math.abs(q.z - p.z)) - 500 + p.y * 0.25; if (q.mesh) q.mesh.visible = d < 3000;
-      if (q.state === 'far' && d < bd) { bd = d; best = q; } else if (q.state === 'here' && d > 3100) { q.state = 'far'; q.uni.piece.value.z = 0; q.uni.pieceMap.value.dispose(); q.uni.pieceMap.value = none.pieceMap.value; map.group.remove(q.mesh); q.mesh.material.dispose(); q.mesh = null; }
+      if (q.state === 'far' && d < bd) { bd = d; best = q; } else if (q.state === 'here' && d > 3100) { q.state = 'far'; q.uni.piece.value.z = 0; q.uni.pieceMap.value.dispose(); q.uni.pieceMap.value = none.pieceMap.value; q.uni.greenMap.value = none.greenMap.value; dropGreen(Math.floor(q.x / 1000), Math.floor(q.z / 1000)); map.group.remove(q.mesh); q.mesh.material.dispose(); q.mesh = null; }
     }
     if (!best || busy > 2) return;
     best.state = 'loading'; busy++; HD.get(best.id, `js/photos/${best.id}.js`, (im) => {
       busy--; if (!im) { best.state = 'broken'; return; }
-      best.state = 'here'; best.uni.pieceMap.value = HD.texture(im, true, 8); best.uni.pieceMap.value.wrapS = best.uni.pieceMap.value.wrapT = THREE.ClampToEdgeWrapping; best.uni.piece.value.z = 1; const m = best.mesh = new THREE.Mesh(flatQuad, groundMat(best.uni)); m.position.set(best.x, 0, best.z); m.renderOrder = -19; m.receiveShadow = true; map.group.add(m);
+      best.uni.greenMap.value = greenMap(Math.floor(best.x / 1000), Math.floor(best.z / 1000)).tex; best.state = 'here'; best.uni.pieceMap.value = HD.texture(im, true, 8); best.uni.pieceMap.value.wrapS = best.uni.pieceMap.value.wrapT = THREE.ClampToEdgeWrapping; best.uni.piece.value.z = 1; const m = best.mesh = new THREE.Mesh(flatQuad, groundMat(best.uni)); m.position.set(best.x, 0, best.z); m.renderOrder = -19; m.receiveShadow = true; map.group.add(m);
     });
   }
   // ---------- real grass, close to you ----------
   // Little blades grow where the map says "park" and the photo is green. Each blade takes its color from the photo.
-  const TOUCH = matchMedia('(pointer: coarse)').matches, BLADES = TOUCH ? 6000 : 30000, REACH = TOUCH ? 12 : 24, tuft = new THREE.InstancedBufferGeometry(), root = new THREE.InstancedBufferAttribute(new Float32Array(BLADES * 3), 3), grassPiece = { pieceMap: { value: none.pieceMap.value }, piece: { value: new THREE.Vector4() } };
+  const TOUCH = matchMedia('(pointer: coarse)').matches, BLADES = TOUCH ? 6000 : 30000, REACH = TOUCH ? 12 : 24, tuft = new THREE.InstancedBufferGeometry(), root = new THREE.InstancedBufferAttribute(new Float32Array(BLADES * 3), 3), grassPiece = { greenMap: { value: none.greenMap.value }, pieceMap: { value: none.pieceMap.value }, piece: { value: new THREE.Vector4() } };
   {
     const pos = [], up = []; for (let i = 0; i < 6; i++) { const a = i * 2.4, x = Math.cos(a) * 0.085 * (i % 3), z = Math.sin(a) * 0.085 * (i % 3), w = 0.017, h = 0.75 + (i * 3 % 5) * 0.09, c = Math.cos(a * 1.7), s = Math.sin(a * 1.7), l = 0.05; pos.push(x - c * w, 0, z - s * w, x + c * w, 0, z + s * w, x + Math.cos(a) * l, h, z + Math.sin(a) * l); up.push(0, 0, 1); }
     tuft.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tuft.setAttribute('up_', new THREE.Float32BufferAttribute(up, 1)); root.setUsage(THREE.DynamicDrawUsage); tuft.setAttribute('root', root); tuft.instanceCount = 0;
@@ -110,17 +113,32 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
         vK = max(pic, vec3(0.075, 0.095, 0.035)) * mix(0.8, 2.0 + root.z * 0.7, up_) * vec3(1.0, 1.08, 0.74); gl_Position = projectionMatrix * viewMatrix * vec4(p.x + root.x, p.y, p.z + root.y, 1.0);
       }`,
     fragmentShader: 'varying vec3 vK; uniform float cloudy; void main() { gl_FragColor = vec4(vK * (1.0 - cloudy * 0.6), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); grass.frustumCulled = false; grass.visible = false; map.group.add(grass);
-  const lawnMaps = new Map(), grassAt = { x: 1e9, z: 1e9 };
-  function lawnMap(i, j) {              // a small picture of 256 x 256 meters: where can grass grow?
-    const id = i * 1000 + j; if (lawnMaps.has(id)) return lawnMaps.get(id); const k = document.createElement('canvas'); k.width = k.height = 256; const g = k.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; let any = false;
-    for (const l of ['park', 'wood', 'lawn']) each(flat[l], (r) => { const f = r[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < f.length; q += 2) { x0 = Math.min(x0, f[q]); x1 = Math.max(x1, f[q]); z0 = Math.min(z0, f[q + 1]); z1 = Math.max(z1, f[q + 1]); } if (x1 < i * 256 || x0 > i * 256 + 256 || z1 < j * 256 || z0 > j * 256 + 256) return; any = true; g.beginPath(); for (const e of r) { for (let q = 0; q < e.length; q += 2) g[q ? 'lineTo' : 'moveTo'](e[q] - i * 256, e[q + 1] - j * 256); g.closePath(); } g.fill('evenodd'); });
-    let t = null; if (any) { const px = g.getImageData(0, 0, 256, 256).data; t = new Uint8Array(65536); for (let q = 0; q < 65536; q++) t[q] = px[q * 4 + 3] > 127 ? 1 : 0; } if (lawnMaps.size > 40) lawnMaps.clear(); lawnMaps.set(id, t); return t;
+  const grassAt = { x: 1e9, z: 1e9 };
+  // A small picture of every square kilometer: red = grass may grow here, green = this is a street or the stones next to it.
+  // Parks are red. Then we paint all the roads, paths, squares and water over it. So: no grass on the road!
+  const greens = new Map(); let shapesIn = null;
+  function greenMap(i, j) {
+    const id = i * 1000 + j; if (greens.has(id)) return greens.get(id);
+    if (!shapesIn) { shapesIn = new Map(); for (const l of ['park', 'wood', 'square', 'quay', 'water', 'lawn']) each(flat[l], (r) => { const f = r[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < f.length; q += 2) { x0 = Math.min(x0, f[q]); x1 = Math.max(x1, f[q]); z0 = Math.min(z0, f[q + 1]); z1 = Math.max(z1, f[q + 1]); } for (let a = Math.floor(x0 / 1000); a <= Math.floor(x1 / 1000); a++) for (let b = Math.floor(z0 / 1000); b <= Math.floor(z1 / 1000); b++) { const k = a * 1000 + b; if (!shapesIn.has(k)) shapesIn.set(k, []); shapesIn.get(k).push([l, r]); } }); }
+    const c = document.createElement('canvas'), X = i * 1000, Z = j * 1000; c.width = c.height = 1000; const g = c.getContext('2d', { willReadFrequently: true }), all = []; g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000); g.lineCap = g.lineJoin = 'round';
+    for (let a = i * 2 - 1; a < i * 2 + 3; a++) for (let b = j * 2 - 1; b < j * 2 + 3; b++) { const t = streets.tiles.get(a * 1000 + b); if (t) for (const r of t.roads) if (r.x1 > X - 20 && r.x0 < X + 1020 && r.z1 > Z - 20 && r.z0 < Z + 1020) all.push(r); }
+    const road = (r, w) => { g.lineWidth = w; g.beginPath(); for (let q = 0; q < r.n; q++) g[q ? 'lineTo' : 'moveTo'](r.p[q * 3] - X, r.p[q * 3 + 1] - Z); g.stroke(); };
+    g.strokeStyle = '#0f0'; for (const r of all) if (r.kind < 7) road(r, r.W + 18);
+    for (const [l, r] of shapesIn.get(id) || []) { g.fillStyle = l === 'park' || l === 'wood' || l === 'lawn' ? '#f00' : '#0f0'; g.beginPath(); for (const e of r) { for (let q = 0; q < e.length; q += 2) g[q ? 'lineTo' : 'moveTo'](e[q] - X, e[q + 1] - Z); g.closePath(); } g.fill('evenodd'); }
+    for (const r of all) road(r, r.kind < 6 ? r.W + 5 : r.kind === 6 ? r.W + 1.5 : r.W + 1);
+    const tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; const o = { g, tex, parts: new Map() }; greens.set(id, o); return o;
+  }
+  function dropGreen(i, j) { const o = greens.get(i * 1000 + j); if (o) { o.tex.dispose(); greens.delete(i * 1000 + j); } }
+  // may grass grow on this meter? (we read the picture in parts of 125 x 125 meters)
+  function grassHere(x, z) {
+    const i = Math.floor(x / 1000), j = Math.floor(z / 1000), o = greenMap(i, j), a = Math.floor(x - i * 1000), b = Math.floor(z - j * 1000), u = Math.floor(a / 125), v = Math.floor(b / 125), k = u * 8 + v; let t = o.parts.get(k); if (!t) { const px = o.g.getImageData(u * 125, v * 125, 125, 125).data; t = new Uint8Array(15625); for (let q = 0; q < 15625; q++) t[q] = px[q * 4] > 200 ? 1 : 0; o.parts.set(k, t); }
+    return t[(b - v * 125) * 125 + a - u * 125] === 1;
   }
   function growGrass(p) {
     grass.visible = p.y < 40 && near_ > 0.7 && tuft.instanceCount > 0; if (p.y > 40 || near_ <= 0.7) return; grass.material.uniforms.eye.value.set(p.x, 0, p.z); if (Math.hypot(p.x - grassAt.x, p.z - grassAt.z) < 2.5) return; grassAt.x = p.x; grassAt.z = p.z;
     const q = pieces.get(Math.floor(p.x / 1000) * 1000 + Math.floor(p.z / 1000)), u = grass.material.uniforms; u.pieceMap = q ? q.uni.pieceMap : none.pieceMap; u.piece = q ? q.uni.piece : none.piece;
     const step = REACH * 2 / Math.sqrt(BLADES * 1.27), n = Math.ceil(REACH / step), a = root.array; let k = 0; const I = Math.floor(p.x / step), J = Math.floor(p.z / step);
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step, mi = Math.floor(x / 256), mj = Math.floor(z / 256), t = lawnMap(mi, mj); if (!t || !t[Math.floor(z - mj * 256) * 256 + Math.floor(x - mi * 256)]) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8; k++; }
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step; if (!grassHere(x, z)) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8; k++; }
     tuft.instanceCount = k; root.updateRange.count = k * 3; root.needsUpdate = true;
   }
   // how far is the edge of the map, and which way is back?
@@ -170,7 +188,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       uniform sampler2D wallMap, wallBump; varying vec4 vInfo; varying vec3 vSpot; varying vec3 vSide; ${HD.NOISE} ${HD.SKYFN} ${PHOTO}
       vec3 bumpN; float shiny = 0.0;`).replace('#include <color_fragment>', `#include <color_fragment>
       vec3 N0 = normalize(vSide); bumpN = N0;
-      float len = max(vInfo.y / 20.0, 0.1), u = len - vInfo.x / 20.0, y = vSpot.y, H = vInfo.z / 100.0, seed = floor(vInfo.w + 0.5);
+      float H = vInfo.z / 100.0, big_ = H < 2.0 ? 1.0 : H < 45.0 ? 1.15 : 1.0, len = max(vInfo.y / 20.0 / big_, 0.1), u = len - vInfo.x / 20.0 / big_, y = H < 45.0 ? vSpot.y / big_ : vSpot.y - 6.75, seed = floor(vInfo.w + 0.5);
       vec2 ux = vec2(dFdx(u), dFdx(y)), uy = vec2(dFdy(u), dFdy(y)); float pick = h21(vec2(seed, 3.7)), pick2 = h21(vec2(seed, 9.1));
       if (N0.y < 0.5) {
         vec3 T = vec3(N0.z, 0.0, -N0.x);
@@ -203,9 +221,12 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       #include <opaque_fragment>`);
   };
   const houseMat = (own) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); m.onBeforeCompile = paintHouse(own); return m; };
+  // Everything on a house is 15% bigger than in real life, and no house is lower than two floors.
+  // (In a game the camera is behind you, so houses with the real size look too small.)
+  const BIG = 1.15, tallOf = (h) => (h < 45 ? Math.max(h, 6.2) * BIG : h + 45 * (BIG - 1)), realOf = (h) => (h < 45 * BIG ? h / BIG : h - 45 * (BIG - 1));
   function shapesOf(t, f) {
     for (let q = 0; q < t.list.length; q += 2) {
-      const [d, unit, close] = sources[t.list[q]], at = t.list[q + 1], h = d[at] / 10, [r] = readShape(d, at + 1, unit);
+      const [d, unit, close] = sources[t.list[q]], at = t.list[q + 1], h = tallOf(d[at] / 10), [r] = readShape(d, at + 1, unit);
       if (close && PADS.some(([x, z, s]) => { for (let k = 0; k < r[0].length; k += 2) if (Math.hypot(r[0][k] - x, r[0][k + 1] - z) < s + 14) return true; return false; })) continue;   // keep the targets free
       f(r, h, close, q >> 1);
     }
@@ -214,11 +235,11 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   function makeMesh(t) {
     const pl = pile();
     shapesOf(t, (r, h, close, n) => {
-      const tall = h > 45, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(h, n * 7 + Math.abs(Math.round(r[0][0])));
+      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), n * 7 + Math.abs(Math.round(r[0][0])));
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         pl.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, h, low, high);
       }
-      pl.top(r, h, tall ? glass[2] : h < 10.5 ? tiled[k] : roof[k]);        // small houses have orange tiles, big ones grey zinc
+      pl.top(r, h, tall ? glass[2] : h < 12 ? tiled[k] : roof[k]);        // small houses have orange tiles, big ones grey zinc
     });
     const q = pieces.get(Math.floor(t.x / TILE) * 1000 + Math.floor(t.z / TILE)); t.mesh = pl.mesh(houseMat(q ? q.uni : none)); t.mesh.castShadow = true;
   }
@@ -237,7 +258,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       const at = (s, t) => { v.set(X, Y, Z).addScaledVector(a, s * w).addScaledVector(b, t * w); const o = new THREE.Vector3(v.x / 3.7, (v.y - 8) / 4 + 0.25, v.z / 3.7).normalize(); put(v.x, v.y, v.z, o, s * 0.5 + 0.5, t * 0.5 + 0.5, c3); };
       at(-1, -1); at(1, -1); at(1, 1); at(-1, -1); at(1, 1); at(-1, 1);
     }
-    const bark = [0.42, 0.27, 0.44]; for (let i = 0; i < 5; i++) { const A = i / 5 * 6.283, B = (i + 1) / 5 * 6.283, p = (t, y, r) => put(Math.cos(t) * r, y, Math.sin(t) * r, new THREE.Vector3(Math.cos(t), 0.2, Math.sin(t)), 0.5, 0.5, bark); p(A, 0, 0.42); p(A, 6.5, 0.25); p(B, 6.5, 0.25); p(A, 0, 0.42); p(B, 6.5, 0.25); p(B, 0, 0.42); }
+    const bark = [0.66, 0.38, 2.3]; for (let i = 0; i < 5; i++) { const A = i / 5 * 6.283, B = (i + 1) / 5 * 6.283, p = (t, y, r) => put(Math.cos(t) * r, y, Math.sin(t) * r, new THREE.Vector3(Math.cos(t), 0.2, Math.sin(t)), 0.5, 0.5, bark); p(A, 0, 0.42); p(A, 6.5, 0.25); p(B, 6.5, 0.25); p(A, 0, 0.42); p(B, 6.5, 0.25); p(B, 0, 0.42); }
     const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
   }
   const nearTree = leafyTree(54, 1.5), midTree = leafyTree(18, 2.5), farTree = paintGeo(new THREE.OctahedronGeometry(1, 0).scale(4.3, 4.8, 4.3).translate(0, 7.8, 0), '#7d9455');
@@ -254,8 +275,10 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     m.computeBoundingSphere(); m.receiveShadow = true; map.group.add(m); w.mesh = m; w.level = -1;
   }
 
+  const treesOf = (i, j) => { const o = [], w = woods.find((q) => q.i === i && q.j === j); if (w) for (let q = w.at; q < w.at + w.n; q++) if (!gone.has(q)) o.push(w.i * TT + spots[q * 2] * 2 + 1, w.j * TT + spots[q * 2 + 1] * 2 + 1); return o; };
+
   // ---------- life in the streets: js/streets.js ----------
-  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf });
+  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf });
   SD.streets = streets; map.live = (dt, p) => { streets.update(dt, p, SD.Player.state, tiles); growGrass(p); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).

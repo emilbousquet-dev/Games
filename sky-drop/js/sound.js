@@ -36,7 +36,12 @@ SD.Sound = (function () {
     jump() { puff(1800, 0.7, 0.5, 200); },
     open() { puff(2600, 0.5, 0.9, 120); tone(130, 0.04, 0.4, 'sine', 0.5, 45); },
     splat() { puff(900, 0.35, 1, 70); tone(190, 0, 0.35, 'square', 0.12, 50); },
-    splash() { puff(4200, 0.9, 0.8, 300); },
+    splash() { puff(4200, 0.9, 0.8, 300); tone(120, 0, 0.3, 'sine', 0.5, 45); },
+    // your head in the ground: a deep bang and a crack. Your tummy on the ground: a loud slap
+    slam() { puff(3200, 0.12, 1, 400); tone(95, 0, 0.5, 'sine', 0.9, 34); tone(1400, 0.01, 0.05, 'square', 0.14, 500); setTimeout(() => puff(600, 0.5, 0.35, 90), 90); setTimeout(() => puff(500, 0.22, 0.5, 70), 1750); },
+    belly() { puff(5200, 0.10, 1, 900); puff(700, 0.3, 0.9, 60); tone(150, 0, 0.28, 'sine', 0.7, 42); setTimeout(() => puff(600, 0.16, 0.4, 70), 420); },
+    bubbles() { for (let i = 0; i < 9; i++) { const f = 190 + Math.random() * 190; tone(f, 1.2 + i * 0.24 + Math.random() * 0.1, 0.11, 'sine', 0.16, f * 1.9); } },
+    wasted() { tone(196, 0.55, 1.5, 'sawtooth', 0.10, 92); tone(98, 0.55, 1.9, 'triangle', 0.35, 46); },
     boing() { tone(180, 0, 0.45, 'sine', 0.4, 620); },
     boom() { puff(700, 1.2, 1, 40); tone(90, 0, 0.9, 'sine', 0.6, 300); },
     warn() { tone(880, 0, 0.1, 'square', 0.1); tone(880, 0.15, 0.1, 'square', 0.1); },
