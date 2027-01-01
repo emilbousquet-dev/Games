@@ -3,7 +3,8 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.5: PARIS IS ALIVE!** 🚗 Cars and buses drive on the real streets, people walk around, and there are lamps, benches, crossings and real grass.
+> **Test version 0.6: REAL SKY, REAL PEOPLE!** ☁️ Fluffy clouds you can fly through, birds, and a lens flare when you look at the sun. You and the people in the streets look real now.
+> Cars and buses drive on the real streets of Paris, and there are lamps, benches, crossings and real grass.
 > The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
 
 ## How to play
@@ -62,6 +63,9 @@ Open your parachute in the **pink part** of the bar on the left. Too late = **SP
 - Land on a hot air balloon. 🎈
 - Find the Arc de Triomphe, Notre-Dame and the glass pyramid of the Louvre in Paris.
 - Walk off the roof of the tower and open your parachute.
+- Run at the pigeons. 🐦
+- Every jump has one cloud right next to the rings. Fly through it! ☁️
+- Look up at the sun.
 
 ## Change the game yourself!
 
@@ -75,18 +79,23 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `index.html` | the page, the menu and everything on the screen |
 | `js/settings.js` | the numbers and the 11 jumps (edit me!) |
 | `js/hd.js` | the sun, shadows, sky, haze, water and leaves |
-| `js/photos/` | the photos of Paris from the air, and the picture of the walls |
+| `js/sky.js` | the clouds, their shadows on the ground, and the lens flare |
+| `js/birds.js` | the geese, seagulls and pigeons |
+| `js/you.js` | YOU: the body, helmet, goggles and backpack of the skydiver, and all the poses |
+| `js/people.js`, `js/people/` | the people in the streets, and how they walk and cheer |
+| `js/photos/` | the photos of Paris from the air, and the pictures of the walls and clouds |
 | `js/world.js` | the island, the town, the rings and the targets |
 | `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
 | `js/paris-map.js` | the real map of Paris, as numbers |
 | `js/street-map.js` | the real streets of Paris, as numbers: roads, crossings, lamps, benches |
-| `js/street-models.js` | the shapes of the cars, people, lamps, benches and boats |
+| `js/street-models.js` | the shapes of the cars, lamps, benches and boats |
 | `js/streets.js` | paints the roads, drives the cars and makes the people walk |
 | `js/landmarks.js` | the Eiffel Tower, Arc de Triomphe and Notre-Dame models |
 | `js/player.js` | the skydiver: how you fall, fly and land |
 | `js/sound.js` | the sounds (made with math, no sound files!) |
 | `js/game.js` | keys, camera, points and the main loop |
 | `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
+| `tools/make-clouds.py`, `tools/make-people.js`, `tools/make-people.py`, `tools/make-you.py` | the programs that made the cloud pictures and the people (you don't need them to play) |
 | `tools/make-paris.py`, `tools/make-streets.py` | the programs that made the Paris map files (you don't need them to play) |
 
 ## Thank you to
@@ -96,4 +105,5 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 - **Photos of Paris from the air**: BD ORTHO 2021, © [IGN](https://geoservices.ign.fr/bdortho), French Open Licence ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)). We changed the colors and cut them in pieces.
 - **Grass, gravel and asphalt**: [Poly Haven](https://polyhaven.com), CC0 (free for everyone).
 - **Eiffel Tower, Arc de Triomphe and Notre-Dame models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js`).
+- **The people**: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft, MIT License (the full text is in `js/people/LICENSE.txt`). We painted the jumpsuit and changed the colors of some clothes.
 - **[three.js](https://threejs.org)**: the 3D library, MIT License.

@@ -199,7 +199,7 @@ SD.Player = (function () {
     if (state === 'plane') rig.rotation.z = plane.turn * 0.4;
 
     const fl = W().floorAt(pos.x, pos.z, pos.y), high = pos.y - fl.y;
-    you.shadow(fl.y, state === 'plane' ? 0 : 1 - U.smooth(25, 110, high));
+    you.shadow(fl.y, state === 'plane' ? 0 : (1 - U.smooth(25, 110, high)) * (1 - SD.Sky.shade * 0.85));       // (no shadow when you stand in the shade of a house)
     shadow.visible = state !== 'plane' && high < 500 && high > 20; shadow.material.opacity = 0.35 * U.smooth(20, 60, high); shadow.position.set(pos.x, fl.y + 0.15, pos.z); shadow.scale.setScalar(1 + Math.min(high, 300) * 0.03);
     marker.visible = state === 'chute' && open === 1;
     if (marker.visible && (trailT -= dt) < 0) {

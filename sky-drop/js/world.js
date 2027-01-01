@@ -131,9 +131,9 @@ SD.World = (function () {
   // ---------- targets ----------
   let targetTex;
   function bullseyeTexture() {
-    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.scale(4, 4);
     [['#ffffff', 128], ['#ff3b30', 112], ['#ffffff', 80], ['#ff3b30', 51], ['#ffd400', 20]].forEach(([col, r]) => { g.fillStyle = col; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); });
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
   }
   function target(place, x, z, y, r, only) {   // only = you can only see it during its own jump
     targetTex = targetTex || bullseyeTexture();

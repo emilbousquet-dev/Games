@@ -107,6 +107,6 @@ SD.HD = (function () {
     for (let i = 0; i < 900; i++) { const a = R() * 6.28, r = Math.pow(R(), 0.62) * 232, l = 30 + (i / 900) * 32 + R() * 14; g.save(); g.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); g.rotate(R() * 6.28); g.fillStyle = `hsl(${78 + R() * 26},${34 + R() * 18}%,${l}%)`; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.strokeStyle = `hsla(80,30%,${l - 16}%,.7)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.stroke(); g.restore(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
-  const api = { SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null };
+  const api = { SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null, cloudy: { value: 0 } };      // cloudy = are you in the shadow of a cloud? (0 to 1)
   return api;
 })();

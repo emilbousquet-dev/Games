@@ -102,14 +102,14 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     const pos = [], up = []; for (let i = 0; i < 6; i++) { const a = i * 2.4, x = Math.cos(a) * 0.085 * (i % 3), z = Math.sin(a) * 0.085 * (i % 3), w = 0.017, h = 0.75 + (i * 3 % 5) * 0.09, c = Math.cos(a * 1.7), s = Math.sin(a * 1.7), l = 0.05; pos.push(x - c * w, 0, z - s * w, x + c * w, 0, z + s * w, x + Math.cos(a) * l, h, z + Math.sin(a) * l); up.push(0, 0, 1); }
     tuft.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tuft.setAttribute('up_', new THREE.Float32BufferAttribute(up, 1)); root.setUsage(THREE.DynamicDrawUsage); tuft.setAttribute('root', root); tuft.instanceCount = 0;
   }
-  const grass = new THREE.Mesh(tuft, new THREE.ShaderMaterial({ fog: false, side: THREE.DoubleSide, uniforms: { ...photos, ...grassPiece, time: HD.time, eye: { value: new THREE.Vector3() } },
+  const grass = new THREE.Mesh(tuft, new THREE.ShaderMaterial({ fog: false, side: THREE.DoubleSide, uniforms: { ...photos, ...grassPiece, time: HD.time, cloudy: HD.cloudy, eye: { value: new THREE.Vector3() } },
     vertexShader: `attribute float up_; attribute vec3 root; varying vec3 vK; uniform float time; uniform vec3 eye; ${PHOTO}
       void main() {
         vec3 pic = photoAt(root.xy), p = position; float lum = dot(pic, vec3(0.333)), green = smoothstep(0.03, 0.10, (pic.g - max(pic.r * 0.98, pic.b)) / (lum + 0.05)), away = distance(root.xy, eye.xz) / ${REACH.toFixed(1)}, size = green * (1.0 - smoothstep(0.6, 1.0, away)) * (0.6 + root.z);
         p.xz *= 1.0 + away * 1.6; p.y *= 0.15 * size; p.xz += vec2(sin(time * 1.7 + root.x * 0.7), cos(time * 1.3 + root.y * 0.6)) * 0.02 * up_; if (size < 0.02) p = vec3(0.0);
         vK = max(pic, vec3(0.075, 0.095, 0.035)) * mix(0.8, 2.0 + root.z * 0.7, up_) * vec3(1.0, 1.08, 0.74); gl_Position = projectionMatrix * viewMatrix * vec4(p.x + root.x, p.y, p.z + root.y, 1.0);
       }`,
-    fragmentShader: 'varying vec3 vK; void main() { gl_FragColor = vec4(vK, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); grass.frustumCulled = false; grass.visible = false; map.group.add(grass);
+    fragmentShader: 'varying vec3 vK; uniform float cloudy; void main() { gl_FragColor = vec4(vK * (1.0 - cloudy * 0.6), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); grass.frustumCulled = false; grass.visible = false; map.group.add(grass);
   const lawnMaps = new Map(), grassAt = { x: 1e9, z: 1e9 };
   function lawnMap(i, j) {              // a small picture of 256 x 256 meters: where can grass grow?
     const id = i * 1000 + j; if (lawnMaps.has(id)) return lawnMaps.get(id); const k = document.createElement('canvas'); k.width = k.height = 256; const g = k.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; let any = false;

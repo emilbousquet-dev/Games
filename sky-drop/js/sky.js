@@ -116,7 +116,7 @@ SD.Sky = (function () {
     for (let i = through.from; i < through.from + through.n; i++) { data[i * 12 + 8] = through.x; data[i * 12 + 9] = through.z; } table.needsUpdate = true; drawShadows();
   }
 
-  const dist = new Float32Array(total), bins = new Uint32Array(1025), fwd = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector4(); let inside = 0, clear = 1, blocked = 0, look = 0, sea = 0;
+  const dist = new Float32Array(total), bins = new Uint32Array(1025), fwd = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector4(); let inside = 0, clear = 1, blocked = 0, shady = 0, shade = 0, look = 0, sea = 0;
   function update(renderer, cam, dt, map, near) {
     at[0] += dt * 2.2; at[1] += dt * 1.2; cam.updateMatrixWorld(); const c = cam.position, FAR = uni.far.value, e = cam.matrixWorld.elements; fwd.set(-e[8], -e[9], -e[10]); uni.camUp.value.set(e[4], e[5], e[6]); uni.big.value = 1 + (1 - quality) * 0.35;
     // which puffs can you see? Sort them: the far ones first. Also: are you in a cloud? Is there a cloud in front of the sun?
@@ -137,13 +137,14 @@ SD.Sky = (function () {
     // the sun: where is it in the picture, and how bright?
     v4.set(SUN.x, SUN.y, SUN.z, 0).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix); const front = v4.w > 0.12, sx = v4.x / v4.w, sy = v4.y / v4.w, out = Math.max(Math.abs(sx), Math.abs(sy)), seen = front && out < 0.97;
     let yes = 0; for (const q of eyes) { q.visible = seen && quality > 0.5; if (q.ask && gl.getQueryParameter(q.q, gl.QUERY_RESULT_AVAILABLE)) { q.yes = gl.getQueryParameter(q.q, gl.QUERY_RESULT) ? 1 : 0; q.ask = false; } yes += q.yes; }
-    if ((look -= dt) < 0) { look = 0.12; blocked = 0; if (c.y < 320) for (let i = 1; i < 15 && !blocked; i++) { const t = 3 + i * i * 1.3; v3.copy(c).addScaledVector(SUN, t); if (SD.World.bump(v3)) blocked = 1; } }
+    if ((look -= dt) < 0) { look = 0.12; const ray = (p) => { if (p.y < 320) for (let i = 1; i < 15; i++) { v3.copy(p).addScaledVector(SUN, 1 + i * i * 1.3); if (SD.World.bump(v3)) return 1; } return 0; }; blocked = ray(c); shady = ray(SD.Player.pos); } shade = U.damp(shade, shady, 9, dt);
     const free = (seen && eyes.length && quality > 0.5 ? yes / eyes.length : 1 - blocked) * Math.exp(-deep * 1.5) * (1 - inside * 0.8); clear = U.damp(clear, free, 11, dt);
     fu.sun.value.set(sx, sy, front ? clear * (1 - U.smooth(1.5, 2.6, out)) : 0, front ? clear * (1 - U.smooth(1.9, 3.6, out)) * (0.55 + 0.45 * U.smooth(2.2, 0.9, out)) : 0); fu.wide.value = cam.aspect;
+    HD.cloudy.value = U.damp(HD.cloudy.value, shadeAt(c.x, 0, c.z), 5, dt);
     // the sun in the water: look at the spot where the mirror picture of the sun would be
     let glit = 0; const h = c.y; v4.set(SUN.x, -SUN.y, SUN.z, 0).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix); const gx = v4.x / v4.w, gy = v4.y / v4.w, gin = Math.max(Math.abs(gx), Math.abs(gy));
     if (v4.w > 0.1 && gin < 1.2 && h > 6) { let w = 0; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = h / SUN.y; if (map.floor(c.x + SUN.x * k + i * h * 0.03, c.z + SUN.z * k + j * h * 0.03).water) w++; } glit = w / 5 * (1 - U.smooth(0.9, 1.2, gin)) * (1 - shadeAt(c.x, 0, c.z)) * clear; }
     sea = U.damp(sea, glit, 8, dt); fu.sea.value.set(gx, gy, v4.w > 0.1 ? sea * (0.55 + 0.1 * Math.sin(HD.time.value * 9) + 0.08 * Math.sin(HD.time.value * 23)) : 0);
   }
-  return { build, reset, update, shadeAt, setQuality(k) { quality = k; }, clouds, puffs, flare, through, at, get inside() { return inside; }, get clear() { return clear; } };
+  return { build, reset, update, shadeAt, setQuality(k) { quality = k; }, clouds, puffs, flare, through, at, get inside() { return inside; }, get shade() { return shade; }, get clear() { return clear; } };
 })();
