@@ -120,7 +120,7 @@ SD.StreetModels = function () {
   CARS.taxi = { ...CARS.sedan, taxi: true };
   const PAINTS = [['#e8e9ea', 24], ['#c9ccd0', 13], ['#8d9298', 15], ['#4b4f55', 14], ['#15171a', 16], ['#23365c', 7], ['#3c6fa8', 3], ['#a3171c', 4], ['#5b1a20', 1], ['#b9ac93', 2], ['#2f4a3a', 1]], sum = PAINTS.reduce((a, p) => a + p[1], 0);
   const paintColor = (r) => { let q = r * sum; for (const [h, w] of PAINTS) { q -= w; if (q < 0) return new THREE.Color(h); } return new THREE.Color('#ffffff'); };
-  const cars = {}; for (const [id, c] of Object.entries(CARS)) cars[id] = { ...c, shapes: [0, 1, 2].map((l) => carShape(c, l)), paint: carPaint(c) };
+  const cars = {}; for (const [id, c] of Object.entries(CARS)) cars[id] = { ...c, H: Math.max(...c.top.map((t) => t[1])), shapes: [0, 1, 2].map((l) => carShape(c, l)), paint: carPaint(c) };
 
   // ---------- people ----------
   // ---------- lamps, benches, traffic lights, metro signs, chimneys ----------

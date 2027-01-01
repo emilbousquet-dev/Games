@@ -40,6 +40,13 @@ SD.Sound = (function () {
     // your head in the ground: a deep bang and a crack. Your tummy on the ground: a loud slap
     slam() { puff(3200, 0.12, 1, 400); tone(95, 0, 0.5, 'sine', 0.9, 34); tone(1400, 0.01, 0.05, 'square', 0.14, 500); setTimeout(() => puff(600, 0.5, 0.35, 90), 90); setTimeout(() => puff(500, 0.22, 0.5, 70), 1750); },
     belly() { puff(5200, 0.10, 1, 900); puff(700, 0.3, 0.9, 60); tone(150, 0, 0.28, 'sine', 0.7, 42); setTimeout(() => puff(600, 0.16, 0.4, 70), 420); },
+    // a car that gets flat: a deep crash, bending metal, glass, and then the alarm
+    crunch() {
+      puff(6000, 0.16, 1, 700); puff(900, 0.7, 1, 50); tone(70, 0, 0.5, 'sine', 0.9, 30); for (let i = 0; i < 7; i++) tone(160 + Math.random() * 620, 0.02 + i * 0.035, 0.10 + Math.random() * 0.14, i % 2 ? 'square' : 'sawtooth', 0.07, 90 + Math.random() * 120);
+      for (let i = 0; i < 16; i++) tone(2600 + Math.random() * 4200, 0.08 + Math.random() * 0.75, 0.07, 'triangle', 0.05); for (let i = 0; i < 9; i++) tone(i % 2 ? 660 : 880, 1.15 + i * 0.34, 0.28, 'square', 0.045);
+    },
+    // leaves and branches
+    rustle(hard) { if (!ctx) return; for (let i = 0; i < 12; i++) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), n = ctx.currentTime + i * 0.05 + Math.random() * 0.04; s.buffer = noise; f.type = 'bandpass'; f.frequency.value = 2200 + Math.random() * 3200; f.Q.value = 0.8; g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime((hard ? 0.5 : 0.25) * (1 - i / 13), n + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.11); s.connect(f); f.connect(g); g.connect(out); s.start(n, Math.random()); s.stop(n + 0.13); } if (hard) [0, 0.07, 0.19].forEach((t) => tone(240 + Math.random() * 200, t, 0.05, 'square', 0.16, 70)); },
     bubbles() { for (let i = 0; i < 9; i++) { const f = 190 + Math.random() * 190; tone(f, 1.2 + i * 0.24 + Math.random() * 0.1, 0.11, 'sine', 0.16, f * 1.9); } },
     wasted() { tone(196, 0.55, 1.5, 'sawtooth', 0.10, 92); tone(98, 0.55, 1.9, 'triangle', 0.35, 46); },
     boing() { tone(180, 0, 0.45, 'sine', 0.4, 620); },

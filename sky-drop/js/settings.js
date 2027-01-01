@@ -40,16 +40,22 @@ SD.S = {
   ringPoints: 50,      // x2, x3, x4, x5 if you don't miss any!
   perfectRing: 50,     // extra points for the exact middle of a ring
   bullseye: 1000, nearMiddle: 600, onTarget: 300, almost: 100,
-  softLanding: 200, towerLanding: 500,
+  softLanding: 200, towerLanding: 500, treeLanding: 150,
 };
 
-// The 11 jumps. x and z = where on the map (0,0 is the middle).
+// The 17 jumps. x and z = where on the map (0,0 is the middle). r = how big the target is, y = how high it is.
 // from = which side you come from (0 to 360), wiggle = how curvy the rings are (bigger = harder)
 SD.PLACES = [
   // PARIS: the Eiffel Tower is at 0,0
   { id: 'champ',   name: 'Champ de Mars',   map: 'paris', color: '#2f9e44', from: 0,   wiggle: 12 },
   { id: 'legs',    name: 'Under the Tower', map: 'paris', color: '#8a5cff', from: 180, wiggle: 28 },
   { id: 'top',     name: 'The Very Top',    map: 'paris', color: '#ff5a4f', from: 60,  wiggle: 40 },
+  { id: 'troc',    name: 'Trocadéro',       map: 'paris', x: -20,  z: -590,  r: 22, color: '#00a6a6', from: 180, wiggle: 10 },      // between the two halves of the palace, and then look at the tower!
+  { id: 'dome',    name: 'Golden Dome',     map: 'paris', x: 885,  z: 985,   r: 32, color: '#e0a100', from: 135, wiggle: 18 },      // the garden of the Invalides
+  { id: 'louvre',  name: 'Louvre Pyramid',  map: 'paris', x: 2321, z: 1877,  r: 30, color: '#3d9be9', from: 207, wiggle: 20 },
+  { id: 'notre',   name: 'Notre-Dame',      map: 'paris', x: 2414, z: 3196,  r: 28, color: '#b0623a', from: 200, wiggle: 24 },
+  { id: 'sacre',   name: 'Sacré-Cœur',      map: 'paris', x: 4624, z: 414,   r: 32, color: '#ff4fa3', from: 315, wiggle: 30 },
+  { id: 'arc',     name: 'Arc de Triomphe', map: 'paris', x: 1230, z: -1175, y: 50.5, r: 15, color: '#d1432b', from: 13, wiggle: 36 },      // on the roof! It is small
   // THE ISLAND
   { id: 'town',    name: 'Sunny Town',      x: 0,     z: 1000,  color: '#ff5a4f', from: 0,   wiggle: 10 },
   { id: 'lake',    name: 'Blue Lake',       x: -1350, z: 500,   color: '#00b3c7', from: 80,  wiggle: 20 },

@@ -1,6 +1,6 @@
 # Downloads the aerial photos of Paris (BD ORTHO 2021, (c) IGN, Licence Ouverte 2.0) into a folder called "tiles".
 # python get-photos.py zoom west east south north (meters from the Eiffel Tower) [e = only an oval around Paris]
-# We used: 15 -10000 15500 -10200 10200,  17 -4900 11900 -6800 6600 e,  17 -6200 -2600 2200 5200,  18 -2860 2860 -2860 2860
+# We used: 15 -10000 15500 -10200 10200,  17 -4900 11900 -6800 6600 e,  17 -6200 -2600 2200 5200,  18 -2860 2860 -2860 2860,  18 2110 3545 -10 1425,  18 2820 4250 -715 715,  18 3525 4960 -1425 10,  18 2820 4250 2110 3545
 import sys,os,math,time,urllib.request,concurrent.futures as cf
 LON,LAT=2.2945,48.8584; KX=111320*math.cos(math.radians(LAT)); KY=110574
 z=int(sys.argv[1]); W,E,S,N=map(float,sys.argv[2:6]); ell=len(sys.argv)>6

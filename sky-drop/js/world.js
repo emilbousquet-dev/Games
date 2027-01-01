@@ -131,7 +131,7 @@ SD.World = (function () {
       o.position.set(e.x, e.y, e.z); o.scale.set(e.sx, e.sy, e.sz); o.updateMatrix();
       m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(e.color));
     });
-    m.frustumCulled = false; cur.group.add(m);
+    m.frustumCulled = false; cur.group.add(m); return m;
   }
   const solid = (c) => { cur.colliders.push(c); return c; };
   const box = (x, z, w, d, y0, y1) => solid({ kind: 'box', x, z, w: w / 2, d: d / 2, y0, y1 });
@@ -281,8 +281,13 @@ SD.World = (function () {
       sticks.push({ x, y: h + 2 * s, z, sx: s, sy: s, sz: s, color: '#8a5a2b' });
       tops.push({ x, y: h + 11 * s, z, sx: s, sy: s, sz: s, color: rnd() < 0.5 ? '#2f8a3c' : '#3da24a' });
     }
-    many(new THREE.CylinderGeometry(0.9, 1.1, 8, 5), sticks);
-    many(new THREE.ConeGeometry(5.5, 16, 7), tops);
+    const wood = many(new THREE.CylinderGeometry(0.9, 1.1, 8, 5), sticks), green = many(new THREE.ConeGeometry(5.5, 16, 7), tops), near = new Map();
+    // is there a tree here? Then it catches you
+    tops.forEach((t, i) => { const k = key(Math.floor(t.x / SQ), Math.floor(t.z / SQ)); if (!near.has(k)) near.set(k, []); near.get(k).push(i); });
+    cur.tree = (p) => {
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of near.get(key(Math.floor(p.x / SQ) + a, Math.floor(p.z / SQ) + b)) || []) { const t = tops[i], s = t.sx, r = Math.min(4.6 * s, (t.y + 8 * s - p.y) / 16 * 5.5), d = Math.hypot(p.x - t.x, p.z - t.z); if (d < r && p.y > t.y - 8 * s) return { x: t.x, z: t.z, y: t.y - 11 * s, hang: 6.5, r: (19 * s - 6.5) / 16 * 5.5, out: 1.02, color: t.color, meshes: [[wood, i], [green, i]] }; }
+      return null;
+    };
     // (there were white balls here as clouds. Now we have real clouds: see sky.js. We still roll the same dice, so the rest of the island stays the same)
     for (let i = 0; i < 45; i++) {
       for (let k = 0; k < 3; k++) rnd();
@@ -433,6 +438,7 @@ SD.World = (function () {
     init, use, update, floorAt, bump, wallAt, inWall, balloonAt, showRings, targets, maps,
     lavaAt: (p) => !!M.lava && M.lava(p),
     landAt: (x, z) => M.floor(x, z).y,
+    tree: (p) => (M.tree ? M.tree(p) : null), carAt: (p) => (M.carAt ? M.carAt(p) : null), wreck(c) { M.wreck(c); }, hit: (x, z, y, r) => (M.hit ? M.hit(x, z, y, r) : 0), fans(t) { const m = maps[t.map]; if (m.fans) m.fans(t); }, heal() { for (const m of Object.values(maps)) if (m.heal) m.heal(); },
     spot: (p) => (M.spot ? M.spot(p) : null),       // did you land somewhere special?
     get map() { return M; }, get balloons() { return M.balloons; },
     edge(p) { return M.edge ? M.edge(p) : null; },

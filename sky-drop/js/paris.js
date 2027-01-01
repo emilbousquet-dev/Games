@@ -121,7 +121,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   const greens = new Map(); let shapesIn = null;
   function greenMap(i, j) {
     const id = i * 1000 + j; if (greens.has(id)) return greens.get(id);
-    if (!shapesIn) { shapesIn = new Map(); for (const l of ['park', 'wood', 'square', 'quay', 'water', 'lawn']) each(flat[l], (r) => { const f = r[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < f.length; q += 2) { x0 = Math.min(x0, f[q]); x1 = Math.max(x1, f[q]); z0 = Math.min(z0, f[q + 1]); z1 = Math.max(z1, f[q + 1]); } for (let a = Math.floor(x0 / 1000); a <= Math.floor(x1 / 1000); a++) for (let b = Math.floor(z0 / 1000); b <= Math.floor(z1 / 1000); b++) { const k = a * 1000 + b; if (!shapesIn.has(k)) shapesIn.set(k, []); shapesIn.get(k).push([l, r]); } }); }
+    if (!shapesIn) { shapesIn = new Map(); for (const l of ['park', 'wood', 'square', 'quay', 'lawn', 'water']) each(flat[l], (r) => { const f = r[0]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < f.length; q += 2) { x0 = Math.min(x0, f[q]); x1 = Math.max(x1, f[q]); z0 = Math.min(z0, f[q + 1]); z1 = Math.max(z1, f[q + 1]); } for (let a = Math.floor(x0 / 1000); a <= Math.floor(x1 / 1000); a++) for (let b = Math.floor(z0 / 1000); b <= Math.floor(z1 / 1000); b++) { const k = a * 1000 + b; if (!shapesIn.has(k)) shapesIn.set(k, []); shapesIn.get(k).push([l, r]); } }); }
     const c = document.createElement('canvas'), X = i * 1000, Z = j * 1000; c.width = c.height = 1000; const g = c.getContext('2d', { willReadFrequently: true }), all = []; g.fillStyle = '#000'; g.fillRect(0, 0, 1000, 1000); g.lineCap = g.lineJoin = 'round';
     for (let a = i * 2 - 1; a < i * 2 + 3; a++) for (let b = j * 2 - 1; b < j * 2 + 3; b++) { const t = streets.tiles.get(a * 1000 + b); if (t) for (const r of t.roads) if (r.x1 > X - 20 && r.x0 < X + 1020 && r.z1 > Z - 20 && r.z0 < Z + 1020) all.push(r); }
     const road = (r, w) => { g.lineWidth = w; g.beginPath(); for (let q = 0; q < r.n; q++) g[q ? 'lineTo' : 'moveTo'](r.p[q * 3] - X, r.p[q * 3 + 1] - Z); g.stroke(); };
@@ -174,7 +174,9 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- the buildings, sorted into neighbourhoods of 1 km ----------
   const PADS = [[0, 330, 36], [0, 12, 26]], TILE = 1000, tiles = new Map(), sources = [[numbers(DATA.near), 0.1, true], [numbers(DATA.far), UNIT, false]];
-  sources.forEach(([d, unit], s) => { for (let i = 0; i < d.length;) { const at = i, x = d[i + 3] * unit, z = d[i + 4] * unit, a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; if (!tiles.has(id)) tiles.set(id, { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], solid: false, mesh: null }); tiles.get(id).list.push(s, at); i = skip(d, i + 1); } });
+  // These are not houses! The map says so, but the photos from the sky show pools, playgrounds, tennis courts, tents, old boats... (the numbers are their first corner)
+  const NO_HOUSE = new Set([[-35,-423],[-26,359],[-4456,293],[-4171,-3206],[544,1158],[2597,4614],[907,169],[941,201],[881,154],[859,133],[845,101],[1291,543],[1295,549],[4591,-3712],[2455,6065],[2441,6374],[5796,5398],[-3755,-6022],[-5329,-875],[-2189,541],[-1293,-508],[-694,523],[733,4868],[585,5103],[1942,949],[2344,1668],[-130,-5149],[2909,-2419],[6498,505],[6326,-2617],[6283,-2797],[7125,5560],[-66,743],[2225,16151],[-3279,-1090],[-3206,-1030],[-3712,971],[-2144,630],[-3217,2120],[-968,-4065],[-1119,-2063],[-1039,-1943],[-1060,-1944],[-1109,-1938],[-1187,-2033],[-1182,-2047],[107,1118],[41,1040],[2215,4135],[4830,-1573],[52,8782],[3743,5927],[10524,2507],[10935,-1447],[189,-494],[-2604,3001],[-340,5032],[-356,5048],[-1471,-1667],[-431,3693],[1144,3019],[2561,4533],[2386,3322],[2434,3409],[2313,4499],[2972,1618],[4936,1723],[3301,4404],[4137,-1951],[4589,-1890],[4962,-2752],[5635,3060],[5603,3010]].map(([x, z]) => x * 100000 + z)), fake = (x, z) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (NO_HOUSE.has((Math.round(x) + a) * 100000 + Math.round(z) + b)) return true; return false; };
+  sources.forEach(([d, unit], s) => { for (let i = 0; i < d.length;) { const at = i, x = d[i + 3] * unit, z = d[i + 4] * unit, a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; if (!tiles.has(id)) tiles.set(id, { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], solid: false, mesh: null }); if (!fake(x, z)) tiles.get(id).list.push(s, at); i = skip(d, i + 1); } });
   const WALLS = ['#f1e6cf', '#e9dbbd', '#f6eedd', '#e3d3b4', '#efe0c6'], ROOFS = ['#8fa1b0', '#9badba', '#8698a8'];
   const wallHigh = WALLS.map((h) => rgb(h)), wallLow = WALLS.map((h) => rgb(h, 0.62)), roof = ROOFS.map((h) => rgb(h)), tiled = ['#c07a58', '#b86f50', '#c98a66'].map((h) => rgb(h)), glass = [rgb('#dfe7ec'), rgb('#8fa3b2'), rgb('#b9c6cf')];
   const buildingMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -251,7 +253,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   SD.famous = (p) => famous(p);      // (the chimneys want to know this too)
   const makeSolid = (t) => { if (t.solid) return; t.solid = true; shapesOf(t, (r, h) => addSolid(map, poly(r[0], 0, h, r.slice(1)))); };
   // Is this one of the famous buildings? Then it has stone walls and no shops. (1 = warm stone, 2 = white stone)
-  const FAME = [['Panthéon', 1, 0], ['Église du Dôme', 1, 0], ['Opéra Garnier', 1, 0], ['Basilique du Sacré-Cœur', 2, 0], ['Pyramide du Louvre', 1, 170]].map(([n, k, far]) => [DATA.places[n][0], DATA.places[n][1], k, far]);
+  const FAME = [['Panthéon', 1, 0], ['Église du Dôme', 1, 150], ['Opéra Garnier', 1, 0], ['Basilique du Sacré-Cœur', 2, 0], ['Pyramide du Louvre', 1, 170]].map(([n, k, far]) => [DATA.places[n][0], DATA.places[n][1], k, far]);
   function famous(p) {
     for (const [x, z, k, far] of FAME) {
       if (Math.hypot(p[0] - x, p[1] - z) > 700) continue; let yes = false, close = 1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -297,13 +299,14 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   treeMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (instanceMatrix * vec4(position, 1.0)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; ${HD.NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.35 + 0.9 * vnoise(vSpot.xz * 1.3 + vSpot.y);'); };
   const GREENS = ['#a3b578', '#8a9f62', '#b9bf85', '#97aa70', '#7f955f'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
   const gone = new Set(new Uint32Array(bytes(SD.STREET_MAP.noTrees).buffer));      // these trees would stand in the middle of a road
+  const LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r), noTree = (q, x, z) => gone.has(q) || (((x > -52 && x < 14 && z > -670 && z < -370) || wet(x, z) || [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]].filter(([a, b]) => wet(x + a, z + b)).length > 3 || LAND.some((p) => !p.y && Math.hypot(p.x - x, p.z - z) < p.r + 7) || PADS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 4.5)) && !!gone.add(q));      // and no trees in the water, or where you land
   function makeTrees(w) {
     const m = new THREE.InstancedMesh(farTree, treeMat, w.n);
-    for (let q = 0; q < w.n; q++) { const a = spots[(w.at + q) * 2], b = spots[(w.at + q) * 2 + 1], s = 0.7 + ((a * 7 + b * 13) % 10) * 0.055; ob.position.set(w.i * TT + a * 2 + 1, 0, w.j * TT + b * 2 + 1); ob.rotation.y = a + b; ob.scale.set(s * (0.86 + (a * 5 % 9) * 0.045), s * (0.88 + (b * 7 % 11) * 0.035), s * (0.86 + (b * 3 % 9) * 0.045)); if (gone.has(w.at + q)) ob.scale.setScalar(0); ob.updateMatrix(); m.setMatrixAt(q, ob.matrix); m.setColorAt(q, GREENS[(a * 3 + b) % 5]); }
+    for (let q = 0; q < w.n; q++) { const a = spots[(w.at + q) * 2], b = spots[(w.at + q) * 2 + 1], s = 0.7 + ((a * 7 + b * 13) % 10) * 0.055; ob.position.set(w.i * TT + a * 2 + 1, 0, w.j * TT + b * 2 + 1); ob.rotation.y = a + b; ob.scale.set(s * (0.86 + (a * 5 % 9) * 0.045), s * (0.88 + (b * 7 % 11) * 0.035), s * (0.86 + (b * 3 % 9) * 0.045)); if (noTree(w.at + q, ob.position.x, ob.position.z)) ob.scale.setScalar(0); ob.updateMatrix(); m.setMatrixAt(q, ob.matrix); m.setColorAt(q, GREENS[(a * 3 + b) % 5]); }
     m.computeBoundingSphere(); m.receiveShadow = true; map.group.add(m); w.mesh = m; w.level = -1;
   }
 
-  const treesOf = (i, j) => { const o = [], w = woods.find((q) => q.i === i && q.j === j); if (w) for (let q = w.at; q < w.at + w.n; q++) if (!gone.has(q)) o.push(w.i * TT + spots[q * 2] * 2 + 1, w.j * TT + spots[q * 2 + 1] * 2 + 1); return o; };
+  const treesOf = (i, j) => { const o = [], w = woods.find((q) => q.i === i && q.j === j); if (w) for (let q = w.at; q < w.at + w.n; q++) { const x = w.i * TT + spots[q * 2] * 2 + 1, z = w.j * TT + spots[q * 2 + 1] * 2 + 1; if (!noTree(q, x, z)) o.push(x, z); } return o; };
 
   // ---------- life in the streets: js/streets.js ----------
   streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf });
@@ -329,6 +332,20 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       else if (w.mesh) { w.mesh.visible = false; if (d > SEE_TREES + 1500) { map.group.remove(w.mesh); w.mesh.dispose(); w.mesh = null; } }
     }
   };
+  // Is there a tree here? (y = how high you are) Then it catches you!
+  const woodAt = new Map(woods.map((w) => [w.i * 1000 + w.j, w]));
+  map.tree = (p) => {
+    if (p.y > 17) return null; const I = Math.floor(p.x / TT), J = Math.floor(p.z / TT);
+    for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) {
+      const w = woodAt.get(i * 1000 + j); if (!w || p.x < i * TT - 4 || p.x > (i + 1) * TT + 4 || p.z < j * TT - 4 || p.z > (j + 1) * TT + 4) continue;
+      for (let q = 0; q < w.n; q++) {
+        const a = spots[(w.at + q) * 2], b = spots[(w.at + q) * 2 + 1], dx = p.x - (i * TT + a * 2 + 1), dz = p.z - (j * TT + b * 2 + 1); if (dx * dx + dz * dz > 14 || gone.has(w.at + q)) continue;
+        const s = 0.7 + ((a * 7 + b * 13) % 10) * 0.055, r = 3.0 * s * (0.86 + (a * 5 % 9) * 0.045), k = s * (0.88 + (b * 7 % 11) * 0.035); if (Math.hypot(dx, dz) < r && p.y < 11.6 * k && p.y > 3.2 * k) return { x: p.x - dx, z: p.z - dz, y: 0, hang: Math.min(7.5, 7.6 * k), r, color: '#6f8a42', meshes: w.mesh ? [[w.mesh, q]] : [] };
+      }
+    }
+    return null;
+  };
+  map.fans = (t) => streets.fans(t); map.carAt = (p) => streets.carAt(p); map.wreck = (c) => streets.wreck(c); map.hit = (...a) => streets.hit(...a); map.heal = () => streets.heal();
   const solidAt = (x, z) => { const t = tiles.get(Math.floor(x / TILE) * 1000 + Math.floor(z / TILE)); if (t && !t.solid) makeSolid(t); };
   map.floor = (x, z) => { solidAt(x - 90, z - 90); solidAt(x + 90, z - 90); solidAt(x - 90, z + 90); solidAt(x + 90, z + 90); return { y: 0, water: wet(x, z) }; };
 
@@ -364,7 +381,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   map.bump = (p) => towerBump(p) || (SD.Player.state === 'ground' ? streets.bump(p) : null);
   const floor = (w, hole, y0, y1) => { const e = (w - hole) / 2, m = (w + hole) / 4; for (const s of [-1, 1]) { box(s * m, 0, e, w, y0, y1); box(0, s * m, hole, e, y0, y1); } };
   floor(70, 26, 54, 60); floor(40, 11, 112, 118); box(0, 0, 17, 17, 273, 279);                   // the three platforms (the first two have a hole in the middle!)
-  map.spot = (p) => (Math.abs(p.x) < 36 && Math.abs(p.z) < 36 && p.y > 50 ? { title: 'On the Eiffel Tower!', name: 'Landing on the Eiffel Tower', points: SD.S.towerLanding } : null);
+  map.spot = (p) => (Math.abs(p.x) < 36 && Math.abs(p.z) < 36 && p.y > 50 ? { title: 'On the Eiffel Tower!', name: 'Landing on the Eiffel Tower', points: SD.S.towerLanding } : Math.abs(p.x - 1230) < 24 && Math.abs(p.z + 1175) < 24 && p.y > 40 ? { title: 'On the Arc de Triomphe!', name: 'Landing on the Arc de Triomphe', points: SD.S.towerLanding } : null);
 
   const turned = (o, x, z) => [o.x + x * Math.cos(o.turn) + z * Math.sin(o.turn), o.z - x * Math.sin(o.turn) + z * Math.cos(o.turn)];
   const slab = (o, x0, x1, z0, z1, y0, y1) => poly([...turned(o, x0, z0), ...turned(o, x1, z0), ...turned(o, x1, z1), ...turned(o, x0, z1)], y0, y1);
@@ -385,7 +402,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     const [ox, oz] = at('Opéra Garnier'), y = 32.4, green = '#6f9c8b', gold = '#d9ab3a'; add(new THREE.CylinderGeometry(16.5, 16.5, 5, 32), '#dccfb2', ox, y + 2.5, oz); add(new THREE.CylinderGeometry(17.2, 17.2, 0.8, 32), '#ece2cc', ox, y + 5.2, oz); add(new THREE.SphereGeometry(16, 32, 10, 0, 7, 0, Math.PI / 2).scale(1, 0.5, 1), green, ox, y + 5.5, oz);
     add(new THREE.CylinderGeometry(2.6, 3.2, 2.4, 16), gold, ox, y + 14, oz); add(new THREE.SphereGeometry(2.4, 16, 8, 0, 7, 0, Math.PI / 2), green, ox, y + 15.2, oz); add(new THREE.SphereGeometry(0.7, 12, 8), gold, ox, y + 18, oz); addSolid(map, { kind: 'cyl', x: ox, z: oz, r: 16.5, y0: 0, y1: y + 5.5 });
   }
-  const pyramid = add(new THREE.ConeGeometry(25, 21.6, 4), new THREE.MeshLambertMaterial({ color: '#bfe6f5', transparent: true, opacity: 0.8 }), lx, 10.8, lz); pyramid.rotation.y = 0.2 + Math.PI / 4;
+  const pyramid = add(new THREE.ConeGeometry(25, 21.6, 4), new THREE.MeshLambertMaterial({ color: '#bfe6f5', transparent: true, opacity: 0.8 }), lx, 10.8, lz); pyramid.rotation.y = 0.2 + Math.PI / 4; for (let i = 0; i < 9; i++) { const w = 17.7 * (1 - i / 9); slab({ x: lx, z: lz, turn: 0.2 }, -w, w, -w, w, i * 2.4, (i + 1) * 2.4); }      // (you can't fly through it: it is a hidden stair)
 
   // ---------- on the river: the real bridges, and boats ----------
   const stone = rgb('#d8cdb6'), side = rgb('#a3977f'), decks = new Map();
@@ -421,6 +438,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   target(P.champ, ...PADS[0].slice(0, 2), 0, PADS[0][2]);
   target(P.legs, ...PADS[1].slice(0, 2), 0, PADS[1][2]);
   target(P.top, 0, 0, 332, 26, true);
+  for (const p of LAND) target(p, p.x, p.z, p.y || 0, p.r, !!p.y);
 
   // ---------- the little map: the whole city on one picture, it moves with you ----------
   map.drawMap = (size) => {

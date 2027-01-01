@@ -157,8 +157,9 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   const grid = new Map(); let clock = 0;
   function drive(dt, p, reach, me) {
     clock += dt; grid.clear(); const live = []; for (const c of CARS) if (c.live) { if (Math.hypot(c.x - p.x, c.z - p.z) > reach + 120) { forget(c); continue; } live.push(c); const k = cellOf(c.x, c.z, 40); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(c); }
-    const onRoad = PEOPLE.filter((q) => q.live && q.zebra && q.go_);
+    const onRoad = PEOPLE.filter((q) => q.live && ((q.zebra && q.go_) || (q.down && !q.fan)));
     for (const c of live) {
+      if (c.wreck) { c.v = 0; continue; }
       while (last(c.pd) < c.d + 70) if (!extend(c)) { forget(c); break; } if (!c.live) continue;
       const near = []; { const I = Math.floor(c.x / 40), J = Math.floor(c.z / 40); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const l = grid.get((i + 40000) * 80000 + j + 40000); if (l) for (const o of l) if (o !== c) near.push(o); } }
       const nose = c.d + c.L / 2, look = Math.min(48, 7 + c.v * 0.7 + c.v * c.v / (2 * BRAKE)); let want = 30, stop = 1e9, who = null, first = 1e9;
@@ -233,14 +234,18 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     }
     return false;
   }
-  function gone(c) { c.live = false; c.kind = null; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; } }
+  function gone(c) { c.live = false; c.kind = null; c.down = null; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; } }
   // is it safe to step on the zebra? Wait until the cars stand still, or are far away
   function safe(e) { for (const c of CARS) { if (!c.live) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d > 45) continue; const f = dx * c.sin + dz * c.cos, side = Math.abs(dx * c.cos - dz * c.sin); if (Math.abs(f) < c.L / 2 + (c.v > 0.2 ? 2.2 : c.wait > 3 ? 0.4 : 1.2) && side < e.W / 2 + 1) return false; if (f > 0 && side < e.W / 2 + 3 && c.v > 1 && f - c.L / 2 - 2 < c.v * 1.1 + c.v * c.v / 7) return false; } return true; }
   const crowd = new Map(); let clock2 = 0;
+  // somebody falls out of the sky, on top of these people
+  function hit(x, z, y, size) {
+    let n = 0; for (const c of PEOPLE) { if (!c.live || !c.kind || c.down || Math.abs(c.y - y) > 2.6) continue; const dx = c.x - x, dz = c.z - z; if (Math.hypot(dx, dz) > size) continue; n++; c.down = { t: 0, a: Math.hypot(dx, dz) > 0.1 ? Math.atan2(dx, dz) : c.turn + Math.PI }; c.v = 0; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; c.asked = false; } } return n;
+  }
   function stroll(dt, p, reach, me) {
     clock2 += dt; crowd.clear(); for (const c of PEOPLE) { c.near = Math.hypot(c.x - p.x, c.z - p.z) < reach; if (c.live && c.near) { const k = cellOf(c.x, c.z, 2); let l = crowd.get(k); if (!l) crowd.set(k, l = []); l.push(c); } }
     for (const c of PEOPLE) {
-      const far = Math.hypot(c.x - p.x, c.z - p.z); if (c.fan) { if (!c.kind || (c.pick < 9 && far > 250)) someone(c); c.step += dt * c.keen; continue; } if (!c.live) { c.kind = null; continue; } if (!c.kind) someone(c); if (far > reach + 30) { gone(c); continue; }
+      const far = Math.hypot(c.x - p.x, c.z - p.z); if (c.down) c.down.t += dt; if (c.fan) { if (!c.live) continue; if (!c.kind || (c.pick < 9 && far > 250)) someone(c); if (!c.down) c.step += dt * c.keen; continue; } if (!c.live) { c.kind = null; continue; } if (!c.kind) someone(c); if (far > reach + 30) { gone(c); continue; } if (c.down) { c.v = 0; c.still = 1; continue; }
       // where do I want to go?
       const r = c.road; let gx, gz, fast = c.speed, kerb = false;
       if (c.zebra) {          // on my way to the other side
@@ -281,15 +286,18 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   const shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, vertexShader: 'varying vec2 v; void main() { v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; void main() { vec2 q = max(abs(v) - 0.55, 0.0) / 0.45; gl_FragColor = vec4(0.02, 0.025, 0.04, 0.62 * (1.0 - smoothstep(0.0, 1.0, length(q)))); }' }), 620);
   shade.frustumCulled = false; shade.renderOrder = -10; shade.count = 0; map.group.add(shade);
   const put = (mesh, i, x, y, z, turn, s) => { const a = Math.sin(turn) * s, b = Math.cos(turn) * s, to = mesh.instanceMatrix.array, o = i * 16; to[o] = b; to[o + 1] = 0; to[o + 2] = -a; to[o + 3] = 0; to[o + 4] = 0; to[o + 5] = s; to[o + 6] = 0; to[o + 7] = 0; to[o + 8] = a; to[o + 9] = 0; to[o + 10] = b; to[o + 11] = 0; to[o + 12] = x; to[o + 13] = y; to[o + 14] = z; to[o + 15] = 1; };
+  // somebody who fell over: the same person, but turned until they lie on the ground
+  const mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), ax_ = new THREE.Vector3();
+  function putDown(mesh, i, c) { const t = Math.min(1, c.down.t / 0.38), a = t * t * Math.PI / 2 - (t < 1 ? 0 : Math.sin(Math.min(1, (c.down.t - 0.38) / 0.3) * Math.PI) * 0.12); mA.makeRotationAxis(ax_.set(Math.cos(c.down.a), 0, -Math.sin(c.down.a)), a); mB.makeRotationY(c.turn).scale(ax_.set(c.size, c.size, c.size)); mA.multiply(mB).setPosition(c.x, c.y + 0.13 * t, c.z); mA.toArray(mesh.instanceMatrix.array, i * 16); }
   function draw(p, carsOn) {
     let shades = 0; const dot = (x, z, turn, w, l, tall) => { if (shades >= 620) return; const a = Math.sin(turn), b = Math.cos(turn), o = shades++ * 16, to = shade.instanceMatrix.array; to[o] = b * w; to[o + 1] = 0; to[o + 2] = -a * w; to[o + 3] = 0; to[o + 4] = 0; to[o + 5] = 1; to[o + 6] = 0; to[o + 7] = 0; to[o + 8] = a * l; to[o + 9] = 0; to[o + 10] = b * l; to[o + 11] = 0; to[o + 12] = x + 0.13 * tall; to[o + 13] = 0.01; to[o + 14] = z - 0.36 * tall; to[o + 15] = 1; };
     for (const id of TYPES) for (const m of drivers[id]) m.count = 0;
-    if (carsOn) for (const c of CARS) if (c.live) { const far = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z), m = drivers[c.type][far < 60 ? 0 : far < 170 ? 1 : 2], i = m.count; if (i >= ROOM * 2) continue; m.count++; put(m, i, c.x, c.y, c.z, c.turn, 1); m.instanceColor.setXYZ(i, c.color.r, c.color.g, c.color.b); if (far < 420 && c.y < 0.7) { const w = SHAPES.cars[c.type]; dot(c.x, c.z, c.turn, w.W * 1.3, w.L * 1.14, w.style ? 2 : 1.3); } }
+    if (carsOn) for (const c of CARS) if (c.live && !c.wreck) { const far = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z), m = drivers[c.type][far < 60 ? 0 : far < 170 ? 1 : 2], i = m.count; if (i >= ROOM * 2) continue; m.count++; put(m, i, c.x, c.y, c.z, c.turn, 1); m.instanceColor.setXYZ(i, c.color.r, c.color.g, c.color.b); if (far < 420 && c.y < 0.7) { const w = SHAPES.cars[c.type]; dot(c.x, c.z, c.turn, w.W * 1.3, w.L * 1.14, w.style ? 2 : 1.3); } }
     for (const id of TYPES) for (const m of drivers[id]) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.updateRange.count = m.count * 16; m.instanceMatrix.needsUpdate = true; m.instanceColor.updateRange.count = m.count * 3; m.instanceColor.needsUpdate = true; } }
     for (const k of folks) for (const m of k.meshes) m.count = 0;
     if (p.y < 320) for (const c of PEOPLE) if (c.live && c.near && c.kind) {
       const far = Math.hypot(c.x - p.x, p.y - c.y, c.z - p.z), k = c.kind; let l = far < 17 ? 0 : far < 55 ? 1 : 2; if (k.meshes[l].count >= k.meshes[l].room) l++; const m = k.meshes[l]; if (!m || m.count >= m.room) continue;
-      const i = m.count++, f = (q, t) => q.row + (t - Math.floor(t)) * q.n; put(m, i, c.x, c.y, c.z, c.turn, c.size); if (c.fan) m.who.setXYZW(i, f(k.idle, c.step / k.idle.secs), f(k.cheer, c.step / k.cheer.secs), cheer, c.seed); else m.who.setXYZW(i, f(k.walk, c.step), f(k.idle, (c.idle || 0) / k.idle.secs), c.still, c.seed);
+      const i = m.count++, f = (q, t) => q.row + (t - Math.floor(t)) * q.n; if (c.down) putDown(m, i, c); else put(m, i, c.x, c.y, c.z, c.turn, c.size); if (c.fan && !c.down) m.who.setXYZW(i, f(k.idle, c.step / k.idle.secs), f(k.cheer, c.step / k.cheer.secs), cheer, c.seed); else m.who.setXYZW(i, f(k.walk, c.step), f(k.idle, (c.idle || 0) / k.idle.secs), c.down ? 1 : c.still, c.seed);
       if (l > 1 && c.y < 0.7) dot(c.x, c.z, 0.3, 0.75, 1.1, 1.3);
     }
     for (const k of folks) for (const m of k.meshes) { m.visible = m.count > 0; if (m.flat) { m.flat.visible = m.visible; m.flat.count = m.count; } if (m.count) { m.instanceMatrix.updateRange.count = m.count * 16; m.instanceMatrix.needsUpdate = true; m.who.updateRange.count = m.count * 4; m.who.needsUpdate = true; } }
@@ -300,19 +308,30 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   let first = true;
   function update(dt, p, state, near_) {
     if (SD.cam) { const e = SD.cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; eye.x = e[12]; eye.z = e[14]; eye.fx = -e[8] / l; eye.fz = -e[10] / l; eye.on = l > 0.3 && p.y < 120 && !first; }
-    const on = p.y < 1100 * near_ && near_ > 0.5, reach = (near_ < 0.7 ? 380 : 620) + p.y * 0.35, ground = state === 'ground', me = ground && p.y < 4 ? p : null, most = near_ > 0.9 ? MOST : MOST >> 1, walkers = p.y < 260 && near_ > 0.7 && loaded(), wide = 210;
+    const on = p.y < 1100 * near_ && near_ > 0.5, reach = (near_ < 0.7 ? 380 : 620) + p.y * 0.35, ground = state === 'ground', me = (ground || state === 'splat') && p.y < 4 ? p : null, most = near_ > 0.9 ? MOST : MOST >> 1, walkers = p.y < 260 && near_ > 0.7 && loaded(), wide = 210;
     for (let i = 0, tries = first ? MOST : 2; i < MOST && tries; i++) { const c = CARS[i]; if (on && !c.live && i < most) { spawnCar(c, p, first || p.y > 150 ? 25 : Math.min(200, reach * 0.4), reach); tries--; } else if (c.live && (!on || i >= most)) forget(c); }
     for (let i = 0, tries = first ? FOLK : 3; i < FOLK && tries; i++) { const c = PEOPLE[i]; if (walkers && !c.live) { spawnWalker(c, p, first ? 6 : p.y > 90 ? 20 : 45, wide); tries--; } else if (c.live && !walkers) gone(c); }
     if (on || walkers) first = false; let left = Math.min(dt, 0.1);
     if (on || p.y < 320) for (; left > 0.0001; left -= 0.034) { const h = Math.min(left, 0.034); if (on) drive(h, p, reach, me); if (p.y < 320) stroll(h, p, walkers ? wide : 0, me); }
-    const landed = ground && Math.hypot(p.x - PADS[0][0], p.z - PADS[0][1]) < PADS[0][2] + 30; cheer += ((landed ? 1 : 0) - cheer) * Math.min(1, dt * 3); draw(p, on);
+    const landed = ground && Math.hypot(p.x - party[0], p.z - party[1]) < party[2] + 30; cheer += ((landed ? 1 : 0) - cheer) * Math.min(1, dt * 3); draw(p, on);
   }
   // you can't walk through cars and people
   function bump(p, car) {
     let out = null; if (p.y < 2) for (const c of CARS) if (c.live && Math.abs(c.x - p.x) < 8 && Math.abs(c.z - p.z) < 8 && Math.abs(c.y - p.y) < 1.5) out = car(c.x, c.z, c.turn, c.W / 2, c.L / 2) || out;
     if (!out) for (const c of PEOPLE) if (c.live && c.near && c.kind) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d < 0.55 && Math.abs(c.y - p.y) < 1.6) { out = { x: dx / (d || 1), z: dz / (d || 1), push: (0.55 - d) * 0.5 }; break; } } return out;
   }
+  // which car is right under you?
+  function carAt(p) { for (const c of CARS) { if (!c.live || c.wreck) continue; const dx = p.x - c.x, dz = p.z - c.z; if (dx * dx + dz * dz > 49 || p.y > c.y + SHAPES.cars[c.type].H + 0.3 || p.y < c.y - 1) continue; const a = Math.abs(dx * c.cos - dz * c.sin), b = Math.abs(dx * c.sin + dz * c.cos); if (a < c.W / 2 + 0.3 && b < c.L / 2 + 0.3) return { car: c, type: c.type, x: c.x, y: c.y, z: c.z, turn: c.turn, color: c.color }; } return null; }
+  // this car is broken now. It never drives again (until your next jump)
+  function wreck(c) { c.wreck = true; c.v = 0; for (const g of c.gates) leave(c, g); c.gates = []; }
+  function heal() { for (const c of CARS) if (c.wreck) { c.wreck = false; if (c.live) forget(c); } for (const c of PEOPLE) if (c.down) { if (c.fan) c.down = null; else gone(c); } }
+  // your fans wait on the edge of the target where you want to land
+  let party = PADS[0];
+  function fans(t) {
+    const to = t && t.place.r ? [t.x, t.z, t.r, t.y] : [...PADS[0], 1.5]; if (party[0] === to[0] && party[1] === to[1] && party.length > 3) return; party = to; const n = Math.round(FANS * to[2] / PADS[0][2]);
+    for (let i = 0; i < FANS; i++) { const c = PEOPLE[FOLK + i], a = i / n * 6.2832 + (R() - 0.5) * 0.03, r = to[2] - 2.1 + (i % 2) * 1.1 + R() * 0.3; c.live = i < n; c.x = to[0] + Math.sin(a) * r; c.z = to[1] + Math.cos(a) * r; c.y = to[3]; c.turn = a + Math.PI + (R() - 0.5) * 0.5; }
+  }
   // things that stand on the sidewalk: [x, z, how big]. People walk around them
   const addSolid = (x, z, size) => { const k = cellOf(x, z, 2); let l = solid.get(k); if (!l) solid.set(k, l = []); l.push(x, z, size); }, dropSolid = (x, z) => solid.delete(cellOf(x, z, 2));
-  return { update, bump, lanes, addSolid, dropSolid, cars: CARS, people: PEOPLE, node, restart() { for (const c of CARS) if (c.live) forget(c); for (let i = 0; i < FOLK; i++) if (PEOPLE[i].live) gone(PEOPLE[i]); first = true; } };
+  return { update, bump, hit, carAt, wreck, heal, fans, lanes, addSolid, dropSolid, cars: CARS, people: PEOPLE, node, restart() { for (const c of CARS) if (c.live) forget(c); for (let i = 0; i < FOLK; i++) if (PEOPLE[i].live) gone(PEOPLE[i]); first = true; } };
 };

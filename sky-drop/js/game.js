@@ -12,7 +12,7 @@
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
   SD.renderer = renderer; renderer.localClippingEnabled = true; cam.layers.enable(1);
-  SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene); SD.Crash.build(scene);
+  SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene); SD.Crash.build(scene); SD.Crash.buildWrecks(scene, SD.streets.shapes);
   let sharp = 1.5;
   function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, sharp)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
@@ -55,7 +55,7 @@
   // the camera stays where you put it! It only goes back behind you in a new jump, or when you press C
   let eyes = false; const lookBy = (x, y) => { look.x -= x; look.y = U.clamp(look.y + y, (eyes ? -1.35 : -0.7) - C.pitch, 1.45 - C.pitch); };
   function useEyes(on) { eyes = on; look.y = 0; hintFor = ''; C.near = 0; if (!on && document.pointerLockElement) document.exitPointerLock(); say(on ? 'First person' : 'Camera behind you', 1.1); }
-  function center() { look.y = 0; if (P.state === 'ground' && !eyes) { C.yaw = P.yaw; } look.x = 0; }
+  function center() { look.y = 0; if ((P.state === 'ground' || P.state === 'tree') && !eyes) { C.yaw = P.yaw; } look.x = 0; }
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (menuOpen) { if ((e.code === 'Escape' || e.code === 'KeyP') && started && !e.repeat) closeMenu(); return; }
@@ -150,7 +150,7 @@
   function goUp(i) {
     if (typeof i === 'number') ti = i;
     Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
-    SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); SD.Crash.reset(); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0; shake = 0;
+    SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); SD.Crash.reset(); SD.World.heal(); SD.World.fans(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0; shake = 0;
     say(T[ti].place.name, 1.6); snapCam = true;
   }
   function nextJump() { goUp((ti + 1) % T.length); }
@@ -181,9 +181,9 @@
     if (J.over) return; J.over = true;
     let hit = null, dist = 1e9;
     for (const t of T) { if (t.map !== T[ti].map || t.solid.off) continue; const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z); if (d < dist) { dist = d; hit = t; } }
-    const on = dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r, spot = on ? null : SD.World.spot(P.pos);
+    const on = !e.tree && dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r, spot = on ? null : e.tree ? { title: e.chute ? 'Stuck in a tree!' : 'Saved by a tree!', name: 'Landing in a tree', points: S.treeLanding } : SD.World.spot(P.pos);
     const land = on ? (k < 0.17 ? S.bullseye : k < 0.5 ? S.nearMiddle : S.onTarget) : spot ? spot.points : dist < 120 ? S.almost : 0;
-    const soft = !e.water && e.down < 2.2 ? S.softLanding : 0, ringPts = J.points, total = ringPts + land + soft, id = T[ti].place.id;
+    const soft = !e.water && !e.tree && e.down < 2.2 ? S.softLanding : 0, ringPts = J.points, total = ringPts + land + soft, id = T[ti].place.id;
     const all = T[ti].rings.length, right = on && hit === T[ti], stars = right ? 1 + (J.rings >= all * 0.5 ? 1 : 0) + (J.rings >= all * 0.8 && k < 0.5 ? 1 : 0) : 0;
     J.points = total;
     const record = total > (save.best[id] || 0); if (record) save.best[id] = total;
@@ -204,10 +204,11 @@
     if (name === 'bounce') { Snd.boing(); say('Boing!', 1); }
     if (name === 'volcano') { Snd.boom(); say('Volcano launch!', 1.6); }
     if (name === 'splat') {
-      J.over = true; J.points = 0; shake = 1; $('msg').classList.remove('on'); SD.Crash.start(e, P.pos); text('why', e.kind === 'wall' ? 'Watch out for the houses' : 'Open your parachute sooner');
-      if (e.kind === 'water') { Snd.splash(); Snd.bubbles(); } else if (e.kind === 'head') Snd.slam(); else if (e.kind === 'wall') Snd.splat(); else Snd.belly(); Snd.wasted();
+      J.over = true; J.points = 0; shake = 1; $('msg').classList.remove('on'); SD.Crash.start(e, P.pos); const poor = e.kind === 'water' ? 0 : SD.World.hit(P.pos.x, P.pos.z, P.pos.y, e.kind === 'car' ? 1.9 : 1.5); text('why', e.kind === 'wall' ? 'Watch out for the houses' : e.kind === 'car' ? 'You flattened a car! Open your parachute sooner' : poor ? 'You landed on somebody! Open your parachute sooner' : 'Open your parachute sooner'); if (e.car) SD.World.wreck(e.car);
+      if (e.kind === 'water') { Snd.splash(); Snd.bubbles(); } else if (e.kind === 'head') Snd.slam(); else if (e.kind === 'wall') Snd.splat(); else if (e.kind === 'car') Snd.crunch(); else Snd.belly(); Snd.wasted();
     }
-    if (name === 'thud') { shake = 0.6; SD.Crash.thud(e, P.pos); if (e.water) { Snd.splash(); Snd.bubbles(); } else Snd.belly(); }
+    if (name === 'tree') { shake = e.chute ? 0.3 : 0.9; SD.Crash.treeHit(e, P.pos); Snd.rustle(!e.chute); }
+    if (name === 'thud') { shake = 0.6; SD.Crash.thud(e, P.pos); if (!e.water) SD.World.hit(P.pos.x, P.pos.z, P.pos.y, 1.5); if (e.water) { Snd.splash(); Snd.bubbles(); } else Snd.belly(); }
   };
 
   // ---------- camera ----------
@@ -218,14 +219,19 @@
     if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 5.9 - P.dive * 1.3, up: 1.2, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
     else if (st === 'chute') w = { pitch: 0.42, dist: 21, up: 5.2, fov: S.viewSlow + (calm ? 0 : U.clamp(sp - 14, 0, 20) * 0.7), rate: 2.6 };
     else if (st === 'ground') w = { pitch: 0.13, dist: 5.6, up: 0.9, fov: S.viewSlow, rate: 4 };
-    else if (st === 'splat') w = { pitch: P.crash.kind === 'water' ? 0.5 : 0.3, dist: 4.3, up: 0.4, fov: S.viewSlow, rate: 7 };
-    const mine = eyes && st !== 'splat';                 // first person: the camera is in your head (but in a crash you see yourself)
+    else if (st === 'splat') w = { pitch: P.crash.kind === 'water' ? 0.5 : 0.3, dist: P.crash.kind === 'car' ? 6.4 : 4.3, up: P.crash.kind === 'car' ? 0.9 : 0.4, fov: S.viewSlow, rate: 7 };
+    else if (st === 'tree') w = { pitch: 0.22, dist: P.tree.chute ? 7.5 : 5.4, up: 0.9, fov: S.viewSlow, rate: 3.5 };
+    const mine = eyes && st !== 'splat' && st !== 'tree';                 // first person: the camera is in your head (but in a crash, or in a tree, you see yourself)
     if (mine) { if (st === 'ground') w.pitch = 0.04; else if (st === 'chute') w.pitch = 0.3; else if (st === 'plane') w.pitch = 0.16; else { w.pitch = Math.min(w.pitch, 0.98); w.fov = Math.min(w.fov + 4, 92); } if (st !== 'drop') w.fov += 8; }
     if (keys.lookL || keys.lookR) lookBy(((keys.lookR ? 1 : 0) - (keys.lookL ? 1 : 0)) * 2.4 * dt, 0);
     if (st !== C.was) { if (C.was === 'ground' && !snapCam) { look.x = turnBy(C.yaw + look.x - P.yaw); C.yaw = P.yaw; } C.was = st; }
+    // first person: you turn your whole body when you look around, so you fly where you look
+    if (mine && !snapCam && look.x && (st === 'drop' || st === 'chute')) { P.yaw += look.x; C.yaw += look.x; look.x = 0; }
+    P.face(mine && st === 'plane' ? look.x : 0);
     const go = (k, to, r) => { C[k] = snapCam ? to : U.damp(C[k], to, r, dt); };
     // in the air the camera turns with you. On the ground it stands still, and you walk where it looks
-    if (snapCam) C.yaw = P.yaw; else if (st === 'splat') C.yaw += turnBy(P.yaw + (P.crash.kind === 'wall' && !P.crash.down ? 0.7 : 0.95) + P.timer * 0.1 - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st !== 'ground') C.yaw += turnBy(P.yaw - C.yaw) * (1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
+    if (snapCam) C.yaw = P.yaw; else if (st === 'splat') C.yaw += turnBy(P.yaw + (P.crash.kind === 'wall' && !P.crash.down ? 0.7 : 0.95) + P.timer * 0.1 - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st === 'tree') { if (P.timer < 1.2) C.yaw += turnBy(Math.atan2(-P.tree.ox, -P.tree.oz) + 0.55 - C.yaw) * (1 - Math.exp(-7 * dt)); }
+    else if (st !== 'ground') C.yaw += turnBy(P.yaw - C.yaw) * (1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
     go('pitch', w.pitch, w.rate); go('dist', w.dist, w.rate); go('up', w.up, w.rate); go('fov', w.fov, st === 'chute' ? 6 : 4); go('roll', calm || st === 'ground' ? 0 : P.turn * 0.12, 5); snapCam = false;
     punch = Math.max(0, punch - dt * 2.2);
     const a = C.yaw + look.x, q = U.clamp(C.pitch + look.y + (mine ? 0 : C.lift), mine ? -1.45 : -0.7, 1.5), cq = Math.cos(q), sq = Math.sin(q), fx = Math.sin(a), fz = Math.cos(a);
@@ -258,23 +264,23 @@
     drop: [['A D', 'turn'], ['W', 'fly far'], ['S', 'brake'], ['Shift', 'dive'], ['Space', 'parachute']],
     chute: [['A D', 'turn'], ['W', 'fast and steep'], ['S', 'float, and land softly']],
     ground: [['W A S D', 'walk'], ['Q E', 'turn the camera'], ['V', 'first person'], ['R', 'jump again'], ['N', 'next jump']],
-    splat: [['Space', 'try again']],
+    splat: [['Space', 'try again']], tree: [['Space', 'climb down'], ['Q E', 'turn the camera'], ['R', 'jump again']],
   };
   const PAD_HINTS = {
     plane: [['A', 'jump'], ['Left stick', 'steer the plane'], ['View', 'first person']],
     drop: [['Left stick', 'turn, fly far, brake'], ['RT', 'dive'], ['A', 'parachute']],
     chute: [['Left stick', 'turn'], ['Up', 'fast and steep'], ['Down', 'float, and land softly']],
     ground: [['Left stick', 'walk'], ['Right stick', 'turn the camera'], ['View', 'first person'], ['Y', 'jump again'], ['X', 'next jump']],
-    splat: [['A', 'try again']],
+    splat: [['A', 'try again']], tree: [['A', 'climb down'], ['Right stick', 'turn the camera'], ['Y', 'jump again']],
   };
-  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: 'Again' };
+  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: 'Again', tree: 'Down' };
   const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   function hud(dt) {
     const st = P.state, floor = SD.World.floorAt(P.pos.x, P.pos.z, P.pos.y).y, high = Math.max(0, P.pos.y - floor), sp = st === 'plane' ? S.planeSpeed : P.vel.length();
     text('points', String(J.points)); text('chain', J.chain > 1 ? 'x' + Math.min(5, J.chain) : ''); text('ringCount', `${J.rings} of ${T[ti].rings.length} rings`);
     text('speed', String(Math.round(sp * 3.6))); text('high', Math.round(high) + ' m');
     $('needle').style.bottom = U.clamp(high / 1550, 0, 1) * 100 + '%'; $('high').style.bottom = $('needle').style.bottom;
-    if (hintFor !== st) { hintFor = st; $('hint').innerHTML = (pad.on ? PAD_HINTS : HINTS)[st].map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(''); $('tMain').textContent = MAIN[st]; $('tMain').hidden = !MAIN[st]; $('tDive').hidden = st !== 'drop'; $('bar').hidden = st === 'ground'; document.body.dataset.state = st; }
+    if (hintFor !== st) { hintFor = st; $('hint').innerHTML = (pad.on ? PAD_HINTS : HINTS)[st].map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join(''); $('tMain').textContent = MAIN[st]; $('tMain').hidden = !MAIN[st]; $('tDive').hidden = st !== 'drop'; $('bar').hidden = st === 'ground' || st === 'tree'; document.body.dataset.state = st; }
     // countdown in the plane: jump at the right moment
     if (st === 'plane') {
       const e = T[ti].exit, d = (e.x - P.pos.x) * Math.sin(P.yaw) + (e.z - P.pos.z) * Math.cos(P.yaw), s = d / S.planeSpeed;

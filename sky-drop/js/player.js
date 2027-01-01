@@ -1,13 +1,13 @@
 // ============================================================
 //  SKY DROP: THE SKYDIVER
-//  states: plane -> drop -> chute -> ground   (or splat!)
+//  states: plane -> drop -> chute -> ground   (or splat! or tree: a tree caught you)
 // ============================================================
 SD.Player = (function () {
   const U = SD.U, S = SD.S, W = () => SD.World;
   const pos = new THREE.Vector3(), vel = new THREE.Vector3();
   const plane = { pos: new THREE.Vector3(), yaw: 0, turn: 0 };
   let state = 'plane', yaw = 0, turn = 0, dive = 0, open = 0, timer = 0, water = false, run = 0, topSpeed = 0, dropTime = 0, trailT = 0;
-  let rig, body, you, canopy, shadow, marker, planeMesh, prop; const BIG = 1;
+  let rig, body, you, canopy, marker, planeMesh, prop; const BIG = 1;
   const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
   const fwd = () => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 
@@ -43,9 +43,7 @@ SD.Player = (function () {
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(strings, 3));
     canopy.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: '#e8ebf0', transparent: true, opacity: 0.75 })));
 
-    // a round shadow, and a circle that shows where your parachute will land
-    shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.35, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+    // a circle that shows where your parachute will land
     marker = new THREE.Mesh(new THREE.RingGeometry(3.4, 4.8, 28), new THREE.MeshBasicMaterial({ color: '#ff3ea5', side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }));
     marker.rotation.x = -Math.PI / 2; scene.add(marker);
 
@@ -61,7 +59,7 @@ SD.Player = (function () {
 
   // ---------- changing phase ----------
   function enterPlane(t) {
-    state = 'plane'; open = 0; dive = 0; turn = 0; topSpeed = 0; dropTime = 0;
+    state = 'plane'; water = false; open = 0; dive = 0; turn = 0; topSpeed = 0; dropTime = 0;
     const e = t.exit, back = 260;
     plane.yaw = yaw = e.yaw; plane.turn = 0;
     plane.pos.set(e.x - Math.sin(yaw) * back, e.y, e.z - Math.cos(yaw) * back);
@@ -75,12 +73,16 @@ SD.Player = (function () {
   }
   function openChute() { state = 'chute'; open = 0; SD.emit('open', { high: pos.y - W().floorAt(pos.x, pos.z, pos.y).y }); }
   // ---------- crashing ----------
-  // head = you dive into the ground like a dart, belly = you fall flat on your tummy, water = splash and you sink, wall = bonk, and you slide down
-  const crash = { kind: '', end: 0, floor: 0, vx: 0, vz: 0, vy: 0, down: 0, wall: null };
-  function splat(why, wall) {
-    if (why === 'wall') water = false; const head = dive > 0.5 && state === 'drop', slide = Math.min(3.2, Math.hypot(vel.x, vel.z) * 0.08), f = fwd(); crash.kind = why === 'wall' ? 'wall' : water ? 'water' : head ? 'head' : 'belly'; crash.head = head; crash.end = { wall: 4, water: 4.2, head: 3.6, belly: 3.2 }[crash.kind];
+  // head = you dive into the ground like a dart, belly = you fall flat on your tummy, water = splash and you sink, wall = bonk, and you slide down, car = you go through the roof
+  const crash = { kind: '', end: 0, floor: 0, vx: 0, vz: 0, vy: 0, down: 0, wall: null, low: 0 };
+  function splat(why, wall, car) {
+    if (why === 'wall') water = false; const head = dive > 0.5 && state === 'drop', slide = Math.min(3.2, Math.hypot(vel.x, vel.z) * 0.08), f = fwd(); crash.kind = car ? 'car' : why === 'wall' ? 'wall' : water ? 'water' : head ? 'head' : 'belly'; crash.head = head; crash.end = { wall: 4, water: 4.2, head: 3.6, belly: 3.2, car: 4.6 }[crash.kind];
     crash.vx = f.x * slide; crash.vz = f.z * slide; crash.vy = 0; crash.down = 0; crash.wall = wall; crash.floor = W().floorAt(pos.x, pos.z, pos.y + 0.5).y; if (crash.kind === 'head' || crash.kind === 'water') crash.vx = crash.vz = 0; if (wall) yaw = Math.atan2(-wall.x, -wall.z);
-    state = 'splat'; timer = 0; vel.set(0, 0, 0); SD.emit('splat', { water, why, kind: crash.kind, head, floor: crash.floor });
+    if (car) {          // you end up in the middle of the car, as long as the car
+      const s = Math.sin(car.turn), k = Math.cos(car.turn), dx = pos.x - car.x, dz = pos.z - car.z, a = U.clamp(dx * k - dz * s, -car.W / 2 + 0.62, car.W / 2 - 0.62), b = U.clamp(dx * s + dz * k, -car.L / 2 + 1.5, car.L / 2 - 1.5); car.ix = a; car.iz = b;
+      pos.set(car.x + a * k + b * s, car.y, car.z - a * s + b * k); crash.floor = car.y; crash.low = Math.max(0.5, car.H - 1.25); crash.vx = crash.vz = 0; water = false; if (!head) yaw = Math.cos(yaw - car.turn) > 0 ? car.turn : car.turn + Math.PI;
+    }
+    state = 'splat'; timer = 0; vel.set(0, 0, 0); SD.emit('splat', { car, water, why, kind: crash.kind, head, floor: crash.floor });
   }
   function stepCrash(dt) {
     timer += dt; const c = crash;
@@ -88,6 +90,20 @@ SD.Player = (function () {
       c.vy -= 22 * dt; pos.y += c.vy * dt; if (c.wall) { pos.x += c.wall.x * 0.8 * dt; pos.z += c.wall.z * 0.8 * dt; } const g = W().floorAt(pos.x, pos.z, pos.y + 1); if (pos.y <= g.y) { pos.y = c.floor = g.y; water = g.water; c.down = timer; c.end = timer + (water ? 3 : 2.3); SD.emit('thud', { water, floor: g.y }); }
     }
     if (c.vx || c.vz) { const x = pos.x, z = pos.z, k = Math.exp(-3.2 * dt); pos.x += c.vx * dt; pos.z += c.vz * dt; c.vx *= k; c.vz *= k; if (W().bump(pos) || Math.abs(W().floorAt(pos.x, pos.z, pos.y + 0.5).y - c.floor) > 0.6) { pos.x = x; pos.z = z; c.vx = c.vz = 0; } else pos.y = c.floor = W().floorAt(pos.x, pos.z, pos.y + 0.5).y; }
+  }
+  // ---------- caught by a tree: you crash through the branches, and then you hang there. Alive! ----------
+  const tree = { x: 0, z: 0, hang: 0, ox: 0, oz: 0, chute: false, hit: null };
+  function catchMe(t) {
+    const dx = pos.x - t.x, dz = pos.z - t.z, l = Math.hypot(dx, dz), out = t.r * (t.out || 1.36); let a = l > 0.3 ? Math.atan2(dx, dz) : yaw + Math.PI;
+    const free = (q) => [[out, t.hang + 0.5], [out, 1], [out + 2.2, 1], [out + 2.2, t.hang]].every(([d, y]) => !W().inWall(t.x + Math.sin(q) * d, t.y + y, t.z + Math.cos(q) * d, 0.7)); for (let i = 1; i < 14 && !free(a); i++) a += i * 0.45 * (i % 2 ? 1 : -1);        // is there a house on this side? Then take another side of the tree
+    Object.assign(tree, { hang: t.y + t.hang, ox: Math.sin(a), oz: Math.cos(a), x: t.x + Math.sin(a) * out, z: t.z + Math.cos(a) * out, chute: state === 'chute', hit: t });
+    SD.emit('tree', { tree: t, speed: vel.length(), chute: tree.chute, hang: tree }); vel.y = Math.max(vel.y, -58); vel.x = U.clamp(vel.x, -14, 14); vel.z = U.clamp(vel.z, -14, 14); state = 'tree'; timer = 0; yaw = tree.chute ? a : a + Math.PI / 2; water = false; open = tree.chute ? Math.max(open, 0.6) : 0;
+  }
+  function stepTree(dt, inp) {
+    const was = timer; timer += dt; const pull = (k, to, f, c) => { vel[k] += ((to - pos[k]) * f - vel[k] * c) * dt; pos[k] += vel[k] * dt; };
+    pull('x', tree.x, 46, 11); pull('z', tree.z, 46, 11); pull('y', tree.hang, 80, 11); const low = tree.hit.y + 2.2; if (pos.y < low) { pos.y = low; vel.y = Math.abs(vel.y) * 0.3; }
+    if (was < 1.1 && timer >= 1.1) SD.emit('land', { down: 0, water: false, tree: true, chute: tree.chute });
+    if (timer > 1.5 && (inp.main || Math.hypot(inp.x, inp.y) > 0.5)) { state = 'ground'; open = 0; vel.set(tree.ox * 3.4, 2.5, tree.oz * 3.4); yaw = Math.atan2(tree.ox, tree.oz); SD.emit('hop'); }       // climb down
   }
   function touchDown() {
     const down = -vel.y, wasChute = state === 'chute';
@@ -159,6 +175,7 @@ SD.Player = (function () {
     // the plane flies away
     plane.pos.x += Math.sin(plane.yaw) * S.planeSpeed * dt; plane.pos.z += Math.cos(plane.yaw) * S.planeSpeed * dt;
     if (state === 'splat') { stepCrash(dt); return; }
+    if (state === 'tree') { stepTree(dt, inp); return; }
     if (state === 'drop') stepDrop(dt, inp); else if (state === 'chute') stepChute(dt, inp); else stepGround(dt, inp);
 
     const oldY = pos.y;
@@ -175,6 +192,10 @@ SD.Player = (function () {
       pos.set(b.x, b.y - 1.2, b.z).addScaledVector(n, b.r + 1.5); b.squash = 1;
       if (state === 'chute') vel.addScaledVector(n, 14); else startDrop(n.x * 30, S.balloonPower, n.z * 30);
       SD.emit('bounce'); return;
+    }
+    if (state === 'drop' || state === 'chute') {
+      const t = W().tree(pos); if (t) { catchMe(t); return; }
+      const c = state === 'drop' && speed > 24 && W().carAt(pos); if (c) { const q = SD.streets.shapes.cars[c.type]; return splat('car', null, { ...c, L: q.L, W: q.W, H: q.H }); }
     }
     const hit = W().bump(pos);
     if (hit) {
@@ -199,6 +220,9 @@ SD.Player = (function () {
     const c = crash, t = timer, ease = (a, b) => U.smooth(a, b, t), lie = 0.15; pose.swing = 0; let p = [['limp', 1]], rate = 14;
     if (c.kind === 'head') {                     // stuck with your head in the ground, legs in the air... and then you fall over
       const over = ease(1.25, 1.85) ** 1.6, hop = t > 1.85 ? Math.abs(Math.sin((t - 1.85) * 11)) * 0.13 * Math.exp(-(t - 1.85) * 6) : 0, kick = Math.sin(t * 15) * Math.exp(-t * 0.7); pose.lean = Math.PI + Math.sin(t * 24) * 0.16 * Math.exp(-t * 3.2) + over * Math.PI / 2; pose.roll = Math.sin(t * 19) * 0.10 * Math.exp(-t * 2.5) * (1 - over); pose.up = U.lerp(0.60, lie, over) + hop; p = over > 0.35 ? [['limp', 1]] : [['kickA', 0.5 + kick * 0.5], ['kickB', 0.5 - kick * 0.5]]; rate = over > 0.35 ? 9 : 20;
+    } else if (c.kind === 'car') {               // you went through the roof
+      const u = Math.sin(Math.min(1, t / 0.3) * Math.PI) * 0.16; if (c.head) { const limp = ease(1.5, 2.3), kick = Math.sin(t * 15) * Math.exp(-t * 0.6); pose.lean = Math.PI + Math.sin(t * 24) * 0.12 * Math.exp(-t * 3.2) - limp * 0.16; pose.roll = Math.sin(t * 19) * 0.08 * Math.exp(-t * 2.5); pose.up = c.low + 0.62 - limp * 0.10 + u * 0.5; p = limp > 0.5 ? [['fold', 1]] : [['kickA', 0.5 + kick * 0.5], ['kickB', 0.5 - kick * 0.5]]; rate = limp > 0.5 ? 5 : 20; }
+      else { pose.lean = Math.PI / 2; pose.roll = near(pose.roll, 0, 12, 0.016); pose.up = c.low + 0.20 + u; p = t < 0.12 ? [['smack', 1]] : [['flat', 0.45], ['limp', 0.55]]; rate = t < 0.12 ? 40 : 11; }
     } else if (c.kind === 'water') {             // you float for a moment, and then you sink
       const s = ease(1.1, 4.2); pose.lean = Math.PI / 2 - s * 0.75; pose.roll = Math.sin(t * 1.3) * 0.12 + s * 0.4; pose.up = t < 0.3 ? -0.35 * Math.sin(t / 0.3 * Math.PI) : 0.02 + Math.sin(t * 2.6) * 0.05 - s * 2.1; p = t < 0.12 ? [['smack', 1]] : [['flat', 1 - s], ['sink', s + 0.001]]; rate = t < 0.12 ? 30 : 5;
     } else if (c.kind === 'wall' && !c.down) { pose.lean = 0.06 - Math.min(1.5, Math.max(0, t - 0.35) * 1.6); pose.roll = Math.max(0, t - 0.35) * 0.7; pose.up = you.hipsUp; p = t < 0.35 ? [['flat', 1]] : [['sink', 1]]; rate = t < 0.35 ? 40 : 7; }
@@ -210,7 +234,7 @@ SD.Player = (function () {
   }
 
   // ---------- the look: poses and leaning (the poses themselves are in you.js) ----------
-  const pose = { lean: 0, roll: 0, swing: 0, up: 1.3, w: 0, s: 0 }; let was_ = '';
+  const pose = { lean: 0, roll: 0, swing: 0, up: 1.3, w: 0, s: 0, face: 0 }; let was_ = '';
   function draw(dt, time, inp) {
     const sp = vel.length(), d = (k, to, r) => { pose[k] = near(pose[k], to, r, dt); }, hips = you.hipsUp * BIG;
     let want; d('w', Math.max(0, inp.y), 8); d('s', Math.max(0, -inp.y), 8);
@@ -220,23 +244,26 @@ SD.Player = (function () {
     } else if (state === 'chute') {
       d('lean', 0.05, 4); d('roll', turn * 0.62, 4); d('swing', U.clamp((-vel.y - 6) * 0.03, -0.25, 0.35) - (1 - open) * 0.5, 4); d('up', 1.3, 6);
       want = { pose: [['chute', 1 - pose.s * 0.9], ['pull', pose.s * 0.9]], lean: turn * 0.5, shake: 0.22, rate: 6 };
+    } else if (state === 'tree') {               // over a branch like a wet towel, or on the strings of your parachute
+      const w = Math.exp(-timer * 1.3), a = Math.sin(timer * 6.5) * 0.35 * w; d('roll', Math.sin(timer * 4.6) * 0.22 * w, 9); d('swing', tree.chute ? a : 0, 9); d('up', tree.chute ? 0.6 : 0.3, 8); d('lean', tree.chute ? 0.1 : 1.25 + a, 9);
+      want = { pose: [[tree.chute ? 'chute' : 'towel', 1]], lean: Math.sin(timer * 2.1) * 0.10, shake: timer < 0.5 ? 1.4 : 0.1, rate: timer < 0.3 ? 20 : 7 };
     } else if (state === 'splat') want = crashPose();
     else {
       const v = Math.hypot(vel.x, vel.z), wet = water && state === 'ground'; d('roll', 0, 9); d('swing', 0, 9); d('up', wet ? hips - 1.0 : hips, 12);
       d('lean', state === 'plane' ? 0 : wet ? 0.5 : v * 0.014, 9); want = state === 'plane' ? { pose: [['surf', 1]], lean: Math.sin(time * 1.7) * 0.12 + plane.turn * 0.3, shake: 0.5, rate: 6 } : wet ? { pose: [['swim', 1]], lean: Math.sin(time * 5) * 0.3, rate: 6 } : { run, speed: v, rate: 14 };
     }
     you.update(dt, { ...want, time, snap: was_ === '' }); was_ = state; you.clip(state === 'splat' ? crash.floor + (water ? 0.03 : -0.02) : null);
-    rig.position.set(pos.x, pos.y + pose.up, pos.z); rig.rotation.set(pose.swing, yaw, pose.roll); body.rotation.x = pose.lean;
-    canopy.visible = state === 'chute';
-    if (canopy.visible) { const o = 1 - Math.pow(1 - open, 3), pop = 1 + Math.sin(open * Math.PI) * 0.18; canopy.scale.set((0.1 + o * 0.9) * pop, 0.4 + o * 0.6, 0.15 + o * 0.85); }
+    rig.position.set(pos.x, pos.y + pose.up, pos.z); if (state !== 'plane') pose.face = 0; rig.rotation.set(pose.swing, yaw + pose.face, pose.roll); body.rotation.x = pose.lean;
+    canopy.visible = state === 'chute' || (state === 'tree' && tree.chute);
+    if (canopy.visible && state === 'tree') { const k = U.smooth(0, 1.2, timer); canopy.scale.set(U.lerp(1, 0.72, k), U.lerp(1, 0.62, k), U.lerp(1, 0.95, k)); canopy.position.z = -2.1 * k; }        // the cloth hangs over the tree
+    else if (canopy.visible) { canopy.position.z = 0; const o = 1 - Math.pow(1 - open, 3), pop = 1 + Math.sin(open * Math.PI) * 0.18; canopy.scale.set((0.1 + o * 0.9) * pop, 0.4 + o * 0.6, 0.15 + o * 0.85); }
 
     planeMesh.position.copy(plane.pos); planeMesh.position.y -= 0; planeMesh.rotation.set(0, plane.yaw, plane.turn * 0.4); prop.rotation.z = time * 40;
     planeMesh.visible = state === 'plane' || planeMesh.position.distanceTo(pos) < 1500;
     if (state === 'plane') rig.rotation.z = plane.turn * 0.4;
 
     const fl = W().floorAt(pos.x, pos.z, pos.y), high = pos.y - fl.y;
-    you.shadow(fl.y, state === 'plane' || (state === 'splat' && water) ? 0 : (1 - U.smooth(25, 110, high)) * (1 - SD.Sky.shade * 0.85));       // (no shadow when you stand in the shade of a house)
-    shadow.visible = state !== 'plane' && high < 500 && high > 20; shadow.material.opacity = 0.35 * U.smooth(20, 60, high); shadow.position.set(pos.x, fl.y + 0.15, pos.z); shadow.scale.setScalar(1 + Math.min(high, 300) * 0.03);
+    castShadow(high, fl.y);
     marker.visible = state === 'chute' && open === 1;
     if (marker.visible && (trailT -= dt) < 0) {
       trailT = 0.05;                                         // walk along your path until it touches something
@@ -244,6 +271,15 @@ SD.Player = (function () {
       while (s++ < 160) { x += f.x * sp2 * 0.5; z += f.z * sp2 * 0.5; y -= dn * 0.5; g = W().floorAt(x, z, y + dn * 0.5); if (y <= g.y) break; }
       marker.position.set(x, g.y + 0.5, z); marker.scale.setScalar(1 + Math.min(high, 300) * 0.012);
     }
+  }
+
+  // your shadow has your real shape, from 500 meters high until you stand on it
+  function castShadow(high, y) {
+    if (state === 'plane' || high > 520 || (state === 'splat' && water)) return you.shadow(y, 0);
+    const near_ = 1 - U.smooth(12, 60, high), big = 1 + Math.min(high, 400) * 0.028 * (1 - near_), sun = SD.HD.SUN, at = rig.position; let x = pos.x, z = pos.z, sx = 0, sz = 0;
+    for (let i = 0; i < 2 && high > 0.5; i++) { x = at.x - sun.x / sun.y * (at.y - y) * near_; z = at.z - sun.z / sun.y * (at.y - y) * near_; y = W().floorAt(x, z, pos.y).y; }      // what is the sun pointing at: the street, or a roof?
+    const e = 0.5 + big * 0.5, up = (a, b) => W().floorAt(x + a, z + b, y + 1.2).y, dx = (up(e, 0) - up(-e, 0)) / e / 2, dz = (up(0, e) - up(0, -e)) / e / 2; if (Math.hypot(dx, dz) < 1.3) { sx = dx; sz = dz; }        // on a hill your shadow lies on the hill
+    you.shadow(y, U.lerp(0.85, 1 - SD.Sky.shade * 0.85, near_) * (1 - U.smooth(340, 520, high)), at, near_, big, sx, sz);       // (no shadow when you stand in the shade of a house)
   }
 
   // where are your eyes?
@@ -259,7 +295,7 @@ SD.Player = (function () {
   }
   const head = (v) => { rig.updateMatrixWorld(true); return you.eye(v, -0.1); };
   return {
-    build, step, draw, enterPlane, eye, head, arms, crash, show(k) { rig.visible = k; }, pos, vel, plane,
+    build, step, draw, enterPlane, eye, head, arms, crash, tree, show(k) { rig.visible = k; }, face(a) { pose.face = a; }, pos, vel, plane,
     get you() { return you; }, get state() { return state; }, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get turn() { return turn; }, get dive() { return dive; }, get open() { return open; },
     get timer() { return timer; }, get water() { return water; }, get topSpeed() { return topSpeed; }, get dropTime() { return dropTime; },
   };

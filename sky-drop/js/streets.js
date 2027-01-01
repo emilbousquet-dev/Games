@@ -76,7 +76,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
           if (q) idx.push(a0, a, b0, b0, a, b); a0 = a; b0 = b;
         }
       },
-      disc(x, z, half, y, hw, kind) { const m = put(x, y, z, 0, 0, hw, 0, kind, 0); let o = -1; for (let i = 0; i <= 10; i++) { const t = i / 10 * 6.2832, e = put(x + Math.sin(t) * half, y, z + Math.cos(t) * half, half, 0, hw, 0, kind, 0); if (i) idx.push(m, o, e); o = e; } },
+      disc(x, z, half, y, hw, kind, N = 10) { const m = put(x, y, z, 0, 0, hw, 0, kind, 0); let o = -1; for (let i = 0; i <= N; i++) { const t = i / N * 6.2832, e = put(x + Math.sin(t) * half, y, z + Math.cos(t) * half, half, 0, hw, 0, kind, 0); if (i) idx.push(m, o, e); o = e; } },
       zebra(x, z, a, W) { const s = Math.sin(a), c = Math.cos(a), h = W / 2, at = (u, v) => put(x - c * u + s * v, 0, z + s * u + c * v, u, v, h, 0, 9, 0), p = [at(h, -1.9), at(-h, -1.9), at(h, 1.9), at(-h, 1.9)]; idx.push(p[0], p[2], p[1], p[1], p[2], p[3]); },
       mesh(m, order) { if (!idx.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const n = new Int8Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 127; g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true)); g.setAttribute('way', new THREE.Float32BufferAttribute(way, 4)); g.setAttribute('what', new THREE.Float32BufferAttribute(what, 2)); g.setIndex(idx); const o = new THREE.Mesh(g, m); o.renderOrder = order; o.receiveShadow = true; map.group.add(o); return o; },
     };
@@ -95,9 +95,13 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     }
     return t.zebras;
   }
+  const LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r && !p.y), onPad = (x, z) => LAND.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2.5);      // nothing stands on the big red targets
+  // big stone floors, where the photo from the sky is not sharp enough: around the Arc de Triomphe, and the Trocadéro. [x, z, how big] or [x, z, x, z, how wide]
+  const FLOORS = [[1230, -1174.6, 44], [-21, -674, -21, -543, 24], [-63, -545, -61, -372, 12.5], [25.5, -545, 27, -372, 12], [-76, -532, 38, -532, 13.5]];
   function build(t) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = tiles.get((t.i + i) * 1000 + t.j + j); if (q) zebrasOf(q); }
     const walk = strips(), road = strips(), over = strips(), L = t.lists = { lamp: list(), bench: list(), signal: list(), metro: list() }; for (const id of PARKED) L[id] = list();
+    for (const f of FLOORS) { if (Math.floor(f[0] / TILE) !== t.i || Math.floor(f[1] / TILE) !== t.j) continue; if (f.length < 4) walk.disc(f[0], f[1], f[2], 0, f[2], 22, 60); else walk.strip({ n: 2, p: [f[0], f[1], 0, f[2], f[3], 100], W: f[4] * 2, L: 100 }, f[4], 0, 22, 0); }
     t.roads.sort((a, b) => b.kind - a.kind);          // big streets are painted last, on top of the small ones
     for (const r of t.roads) {
       if (r.kind > 6) continue; const h = r.W / 2, one = r.go !== r.back, paint = r.W > 20 ? 5 : r.kind, ln = lanes(r), many = ln.go.length, marks = paint > 4 ? 0 : (r.two && r.W > 6.8 ? 8 : 0) + (r.two && many > 1 ? 4 : 0) + (r.park ? 1 : 0) + (r.park > 1 ? 2 : 0) + (r.two || many < 2 ? 0 : 16 * (many - 1)), layer = r.deck ? over : road;
@@ -111,7 +115,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     }
     for (let q = t.at; q < t.at + t.n; q++) {
       const x = t.i * TILE + things[q * 3] / 65535 * TILE, z = t.j * TILE + things[q * 3 + 1] / 65535 * TILE, e = things[q * 3 + 2], a = (e >> 8) / 256 * Math.PI * 2, k = (e >> 5) & 7;
-      if (k === 4) continue; if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, 0, z, k === 0 ? a + Math.PI / 2 : k === 2 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
+      if (k === 4 || onPad(x, z)) continue; if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, 0, z, k === 0 ? a + Math.PI / 2 : k === 2 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
     }
     for (const e of t.zebras) road.zebra(e.x, e.z, e.a, e.W);
     t.trees = treesOf(t.i, t.j); for (let q = 0; q < t.trees.length; q += 2) traffic.addSolid(t.trees[q], t.trees[q + 1], 0.45);
@@ -189,5 +193,15 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     }
     return out || traffic.bump(p, car);
   }
-  return { stream, update, bump, quality(k) { near_ = k; for (const h of herds) h.stale = true; }, get cars() { return traffic.cars; }, get people() { return traffic.people; }, traffic, roads, tiles, herds, shapes: SHAPES, deckRoad };
+  // Which car is under you? One that drives, or one that is parked
+  let hidden = null;
+  function carAt(p) {
+    const c = traffic.carAt(p); if (c || p.y > 2.8) return c; const t = tiles.get(Math.floor(p.x / TILE) * 1000 + Math.floor(p.z / TILE)); if (!t || !t.lists) return null;
+    for (const id of PARKED) { const l = t.lists[id], m = l.m, s = SHAPES.cars[id]; if (p.y > s.H + 0.3) continue; for (let i = 0; i < l.n; i++) { const o = i * 16, dx = p.x - m[o + 12], dz = p.z - m[o + 14]; if (dx * dx + dz * dz > 12) continue; const turn = Math.atan2(m[o + 8], m[o + 10]), a = Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn)), b = Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)); if (a < s.W / 2 + 0.3 && b < s.L / 2 + 0.3) return { parked: [id, l, i], type: id, x: m[o + 12], y: 0, z: m[o + 14], turn, color: new THREE.Color(l.c[i * 3], l.c[i * 3 + 1], l.c[i * 3 + 2]) }; } }
+    return null;
+  }
+  // take the good car away. The broken one is made in js/crash.js
+  function wreck(hit) { if (hit.car) return traffic.wreck(hit.car); const [id, l, i] = hit.parked; hidden = [id, l, i, l.m.slice(i * 16, i * 16 + 12)]; l.m.fill(0, i * 16, i * 16 + 12); herds.find((h) => h.name === id).stale = true; }
+  function heal() { traffic.heal(); if (hidden) { const [id, l, i, old] = hidden; l.m.set(old, i * 16); herds.find((h) => h.name === id).stale = true; hidden = null; } }
+  return { stream, update, bump, carAt, wreck, heal, hit: traffic.hit, fans: traffic.fans, quality(k) { near_ = k; for (const h of herds) h.stale = true; }, get cars() { return traffic.cars; }, get people() { return traffic.people; }, traffic, roads, tiles, herds, shapes: SHAPES, deckRoad };
 };

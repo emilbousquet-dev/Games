@@ -50,7 +50,8 @@ def jobs():
     for i in range(-9, 16):
         for j in range(-9, 16):
             x, z = i * 1000 + 500, j * 1000 + 500; e, n = (x + z) * K, (x - z) * K
-            if max(abs(x), abs(z)) < 1600 and math.hypot(x, z) < 2200: out.append((i, j, 2048, 18))
+            if (max(abs(x), abs(z)) < 1600 and math.hypot(x, z) < 2200) or (i, j) in ((2, 1), (2, 2), (2, 3), (4, 0)):     # close to the tower, and where you can land: Louvre, Notre-Dame, Sacré-Cœur
+                out.append((i, j, 2048, 18))
             elif ((e - 3500) / 6700) ** 2 + ((n + 200) / 5400) ** 2 < 1 or (-5300 < e < -2900 and 2700 < n < 4700): out.append((i, j, 1024, 17))     # Paris, and the skyscrapers of La Defense
     return out
 if __name__ == '__main__':

@@ -3,14 +3,15 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.7: THE BIG BUG HUNT!** 🐞 First person mode, new crashes (WASTED!), zebra crossings, cars that wait for each other and for you, and people who don't walk into each other.
-> Clouds don't lag any more, the houses are bigger, and there is no more grass on the roads.
+> **Test version 0.8: FAMOUS PLACES!** 🏛️ Six new jumps in Paris, cars that get crushed when you crash into them, and trees that save your life.
+> In first person you fly where you look, and your shadow always has your real shape.
+> The Trocadéro has its long pool back: no more grass on the water, and about 70 houses that don't exist in real life are gone.
 > The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
 
 ## How to play
 
 1. Open **`sky-drop/index.html`** in Chrome, Edge or Firefox (just double-click it).
-2. Click **Play**, or pick one of the 11 jumps.
+2. Click **Play**, or pick one of the 17 jumps.
 3. Wait for **3, 2, 1, Jump!** and press **Space**.
 
 ## The places
@@ -18,6 +19,7 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 - **Paris** 🗼: the **whole city**, taken from a real map! Every street, park and bridge is in the right place, with more than 100 000 trees.
   Steer the plane before you jump, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
   Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
+  New: **Trocadéro**, **Golden Dome**, **Louvre Pyramid**, **Notre-Dame**, **Sacré-Cœur** and the roof of the **Arc de Triomphe**.
 - **The island** 🏝️: 8 jumps with a volcano, a canyon, a giant arch and a floating island.
 
 ## The two parts of a jump
@@ -33,7 +35,7 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound.
 
 **The camera** 🎥: drag the mouse (or press `Q` and `E`) to turn it. It stays where you put it! `C` = back behind you.
-**First person** 👀: press `V`. You only see your own arms. Press `V` again to go back.
+**First person** 👀: press `V`. You only see your own arms, and when you look around your whole body turns. Press `V` again to go back.
 
 On a phone: left thumb steers, buttons on the right, **Eyes** = first person.
 
@@ -51,13 +53,17 @@ On a phone: left thumb steers, buttons on the right, **Eyes** = first person.
 In the menu, choose with the left stick and pick with `A`.
 
 Open your parachute in the **pink part** of the bar on the left. Too late = **WASTED!** and you lose your points.
-There are four different crashes: head first, on your tummy, in the water and against a wall. Press `Space` to try again.
+There are five different crashes: head first, on your tummy, in the water, against a wall, and on a car (the car gets flat, with you inside!). Press `Space` to try again.
+Watch out for the people on the street: if you crash on top of somebody, they don't survive.
+
+**Trees save you** 🌳: fall into a tree and you hang on a branch, alive! Press `Space` to climb down.
 
 ## Points
 
 - **Ring**: 50 points. Don't miss any and it goes x2, x3, x4, x5!
 - **Perfect ring**: fly through the exact middle for 50 extra.
 - **Landing**: 300 on the target, 600 near the middle, 1000 for a **bullseye**.
+- **In a tree**: 150.
 - **On the Eiffel Tower**: 500 if you land on one of its floors.
 - **Soft landing**: 200 extra. Go fast with `W`, then hold `S` just before you touch the ground.
 
@@ -83,7 +89,7 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | File | What's inside |
 |---|---|
 | `index.html` | the page, the menu and everything on the screen |
-| `js/settings.js` | the numbers and the 11 jumps (edit me!) |
+| `js/settings.js` | the numbers and the 17 jumps (edit me!) |
 | `js/hd.js` | the sun, shadows, sky, haze, water and leaves |
 | `js/sky.js` | the clouds, their shadows on the ground, and the lens flare |
 | `js/birds.js` | the geese, seagulls and pigeons |
