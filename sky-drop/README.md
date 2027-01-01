@@ -3,8 +3,8 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
-> **Test version 0.6: REAL SKY, REAL PEOPLE!** ☁️ Fluffy clouds you can fly through, birds, and a lens flare when you look at the sun. You and the people in the streets look real now.
-> Cars and buses drive on the real streets of Paris, and there are lamps, benches, crossings and real grass.
+> **Test version 0.7: THE BIG BUG HUNT!** 🐞 First person mode, new crashes (WASTED!), zebra crossings, cars that wait for each other and for you, and people who don't walk into each other.
+> Clouds don't lag any more, the houses are bigger, and there is no more grass on the roads.
 > The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
 
 ## How to play
@@ -15,7 +15,7 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 
 ## The places
 
-- **Paris** 🗼: the **whole city**, taken from a real map! Every street, park and bridge is in the right place, with 150 000 trees.
+- **Paris** 🗼: the **whole city**, taken from a real map! Every street, park and bridge is in the right place, with more than 100 000 trees.
   Steer the plane before you jump, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
   Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
 - **The island** 🏝️: 8 jumps with a volcano, a canyon, a giant arch and a floating island.
@@ -30,8 +30,12 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 | `Shift` | **DIVE!** (360 km/h) | |
 | `Space` | open the parachute | |
 
-The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound. Drag the mouse to look around.
-On a phone: left thumb steers, buttons on the right.
+The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound.
+
+**The camera** 🎥: drag the mouse (or press `Q` and `E`) to turn it. It stays where you put it! `C` = back behind you.
+**First person** 👀: press `V`. You only see your own arms. Press `V` again to go back.
+
+On a phone: left thumb steers, buttons on the right, **Eyes** = first person.
 
 **With a controller** 🎮 (plug it in and press any button on it):
 
@@ -40,12 +44,14 @@ On a phone: left thumb steers, buttons on the right.
 | Left stick | move: turn, fly far, brake |
 | `A` | jump out of the plane, then open the parachute |
 | `RT` | **DIVE!** |
-| Right stick | look around |
+| Right stick | turn the camera (press the stick = behind you) |
+| `View` | first person |
 | `Y` / `X` / `Start` | jump again / next jump / menu |
 
 In the menu, choose with the left stick and pick with `A`.
 
-Open your parachute in the **pink part** of the bar on the left. Too late = **SPLAT!** and you lose your points.
+Open your parachute in the **pink part** of the bar on the left. Too late = **WASTED!** and you lose your points.
+There are four different crashes: head first, on your tummy, in the water and against a wall. Press `Space` to try again.
 
 ## Points
 
@@ -89,14 +95,16 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/paris-map.js` | the real map of Paris, as numbers |
 | `js/street-map.js` | the real streets of Paris, as numbers: roads, crossings, lamps, benches |
 | `js/street-models.js` | the shapes of the cars, lamps, benches and boats |
-| `js/streets.js` | paints the roads, drives the cars and makes the people walk |
+| `js/streets.js` | paints the roads and the zebra crossings, and puts the lamps, benches and parked cars there |
+| `js/traffic.js` | drives the cars and makes the people walk |
+| `js/crash.js` | dust, cracks, stars, splashes and bubbles when you crash |
 | `js/landmarks.js` | the Eiffel Tower, Arc de Triomphe and Notre-Dame models |
 | `js/player.js` | the skydiver: how you fall, fly and land |
 | `js/sound.js` | the sounds (made with math, no sound files!) |
 | `js/game.js` | keys, camera, points and the main loop |
 | `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
 | `tools/make-clouds.py`, `tools/make-people.js`, `tools/make-people.py`, `tools/make-you.py` | the programs that made the cloud pictures and the people (you don't need them to play) |
-| `tools/make-paris.py`, `tools/make-streets.py` | the programs that made the Paris map files (you don't need them to play) |
+| `tools/make-paris.py`, `tools/make-streets.py`, `tools/clean-trees.py` | the programs that made the Paris map files (you don't need them to play) |
 
 ## Thank you to
 

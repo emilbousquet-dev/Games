@@ -316,7 +316,7 @@ SD.World = (function () {
   };
   function islandFloor(x, z) {
     const y = heightAt(x, z);
-    return y < 0 && Math.hypot(x - LAVA.x, z - LAVA.z) > 200 ? { y: -0.9, water: true } : { y, water: false };
+    return y < -0.5 && Math.hypot(x - LAVA.x, z - LAVA.z) > 200 ? { y: -0.05, water: true } : { y, water: false };       // (half a meter deep: you can still stand there)
   }
   // the floor under you: the land, a roof, or the water. "fromY" = where your feet were
   function floorAt(x, z, fromY) {

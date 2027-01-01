@@ -54,7 +54,7 @@
   const BIND = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'dive', ShiftRight: 'dive', KeyQ: 'lookL', KeyE: 'lookR' };
   // the camera stays where you put it! It only goes back behind you in a new jump, or when you press C
   let eyes = false; const lookBy = (x, y) => { look.x -= x; look.y = U.clamp(look.y + y, (eyes ? -1.35 : -0.7) - C.pitch, 1.45 - C.pitch); };
-  function useEyes(on) { eyes = on; look.y = 0; hintFor = ''; C.near = 0; if (!on && document.pointerLockElement) document.exitPointerLock(); say(on ? 'Through your own eyes' : 'Camera behind you', 1.1); }
+  function useEyes(on) { eyes = on; look.y = 0; hintFor = ''; C.near = 0; if (!on && document.pointerLockElement) document.exitPointerLock(); say(on ? 'First person' : 'Camera behind you', 1.1); }
   function center() { look.y = 0; if (P.state === 'ground' && !eyes) { C.yaw = P.yaw; } look.x = 0; }
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

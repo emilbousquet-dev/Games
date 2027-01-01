@@ -75,8 +75,13 @@
   #jumps h3 { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: 17px; }
   details { margin-top: 18px; font-size: 14px; max-width: 34em; } summary { cursor: pointer; min-height: 32px; } details p { font-size: 14px; } a { color: #ffe27a; }
   .keys { margin-top: 20px !important; font-size: 16px !important; line-height: 2.1; } .touch .keys, .thumbs { display: none; } .padkeys { font-size: 16px !important; line-height: 2.1; } .padkeys b { color: var(--gold); } .touch .thumbs { display: block; margin-top: 20px; }
-  @media (max-width: 560px) { .side, #map { width: 104px; } #map { height: 104px; } .side p { font-size: 36px; } .touch #tMenu { top: 170px; } .touch #tView { top: 220px; } #jumps button { padding: 7px 10px; } #jumps svg { width: 17px; height: 17px; } #menu { background: rgba(16,58,122,.72); } }
+  @media (max-width: 560px) { #msg { left: 16px; right: 126px; top: 84px; font-size: 32px; } .side, #map { width: 104px; } #map { height: 104px; } .side p { font-size: 36px; } .touch #tMenu { top: 170px; } .touch #tView { top: 220px; } #jumps button { padding: 7px 10px; } #jumps svg { width: 17px; height: 17px; } #menu { background: rgba(16,58,122,.72); } }
   @media (max-height: 480px) { #card { top: 8px; padding: 10px 18px 12px; } #card ul { margin: 2px 0; } #card svg { width: 26px; height: 26px; } #cTotal { font-size: 34px; } #bar { top: 30%; } }
+  /* a phone on its side: everything next to each other, so no button is on top of another one */
+  @media (max-height: 480px) and (min-width: 561px) {
+    .touch .side, .touch #map { width: 92px; } .touch #map { height: 92px; } .touch .side p { font-size: 32px; } .touch #msg { left: 200px; right: 200px; top: 14%; font-size: clamp(26px, 5vw, 40px); } .touch #small { font-size: 15px; }
+    .touch #tMenu { right: 120px; top: 14px; } .touch #tView { right: 120px; top: 64px; } .touch #tMain { right: 16px; bottom: 16px; height: 100px; min-width: 100px; border-radius: 50px; } .touch #tDive { right: 154px; bottom: 20px; }
+  }
   @media (prefers-reduced-motion: reduce) { #warn.on, #pop.go { animation-timing-function: steps(1); } }
 </style>
 </head>

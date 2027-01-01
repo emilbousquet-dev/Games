@@ -24,10 +24,10 @@ SD.Crash = (function () {
     // soft round clouds and water drops: flat squares that always look at you
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.setAttribute('position', q.attributes.position); g.setIndex(q.index);
     data = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); spin = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2); for (const a of [data, tint, spin]) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('a', data); g.setAttribute('b', tint); g.setAttribute('c', spin); g.instanceCount = 1;
-    puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-      vertexShader: 'attribute vec4 a, b; attribute vec2 c; varying vec2 q; varying vec4 k; varying float drop; void main() { q = position.xy; k = b; drop = c.y; vec2 p = mat2(cos(c.x), sin(c.x), -sin(c.x), cos(c.x)) * position.xy * a.w; vec4 m = viewMatrix * vec4(a.xyz, 1.0); m.xy += p; gl_Position = projectionMatrix * m; }',
-      fragmentShader: `varying vec2 q; varying vec4 k; varying float drop; ${SD.HD.NOISE}
-        void main() { float d = length(q); if (d > 1.0) discard; float n = vnoise(q * 2.3 + k.a * 3.0 + drop * 9.0) * 0.6 + vnoise(q * 5.1) * 0.4, soft = smoothstep(0.0, 0.75, (1.0 - d) * (0.55 + n * 0.9)), hard = smoothstep(1.0, 0.65, d) * (0.55 + 0.45 * smoothstep(0.2, 0.9, length(q - vec2(-0.25, 0.3)))); bool w = drop > 0.5; gl_FragColor = vec4(k.rgb * (w ? 1.0 : 0.72 + 0.4 * n + 0.18 * q.y), k.a * (w ? hard : soft));
+    puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { low: { value: 0 } },       // low = where the ground is: dust fades out there, so you never see a straight edge
+      vertexShader: 'uniform float low; attribute vec4 a, b; attribute vec2 c; varying vec2 q; varying vec4 k; varying float drop, high; void main() { q = position.xy; k = b; drop = c.y; vec2 p = mat2(cos(c.x), sin(c.x), -sin(c.x), cos(c.x)) * position.xy * a.w; vec4 m = viewMatrix * vec4(a.xyz, 1.0); m.xy += p; high = (a.y + dot(p, viewMatrix[1].xy) - low) / max(0.15, a.w * 0.75); gl_Position = projectionMatrix * m; }',
+      fragmentShader: `varying vec2 q; varying vec4 k; varying float drop, high; ${SD.HD.NOISE}
+        void main() { float d = length(q); if (d > 1.0) discard; float n = vnoise(q * 2.3 + k.a * 3.0 + drop * 9.0) * 0.6 + vnoise(q * 5.1) * 0.4, soft = smoothstep(0.0, 0.75, (1.0 - d) * (0.55 + n * 0.9)), hard = smoothstep(1.0, 0.65, d) * (0.55 + 0.45 * smoothstep(0.2, 0.9, length(q - vec2(-0.25, 0.3)))); bool w = drop > 0.5; gl_FragColor = vec4(k.rgb * (w ? 1.0 : 0.72 + 0.4 * n + 0.18 * q.y), k.a * (w ? hard : soft * smoothstep(0.02, 1.0, high)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }` })); puffs.frustumCulled = false; puffs.renderOrder = 3.5; puffs.visible = false; scene.add(puffs);
@@ -71,7 +71,7 @@ SD.Crash = (function () {
     // far ones first, so the see-through clouds look right
     const c = cam.position; for (const b of bits) b.d = (b.x - c.x) ** 2 + (b.y - c.y) ** 2 + (b.z - c.z) ** 2; bits.sort((a, b) => b.d - a.d);
     bits.forEach((b, i) => { const q = b.t / b.end; data.setXYZW(i, b.x, b.y, b.z, b.size * (1 + (b.grow - 1) * (1 - (1 - q) ** 2))); tint.setXYZW(i, b.r, b.gr, b.b, b.k * (b.water ? 1 : Math.min(1, b.t * 14) * (1 - q) ** 1.3)); spin.setXY(i, b.spin, b.water); });
-    puffs.visible = bits.length > 0; puffs.geometry.instanceCount = Math.max(1, bits.length); data.needsUpdate = tint.needsUpdate = spin.needsUpdate = true;
+    puffs.material.uniforms.low.value = now.y; puffs.visible = bits.length > 0; puffs.geometry.instanceCount = Math.max(1, bits.length); data.needsUpdate = tint.needsUpdate = spin.needsUpdate = true;
     for (const r of rocks) { if (r.still) continue; r.vy -= 16 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rx += r.w * dt; r.ry += r.w * 0.7 * dt; if (r.y < r.floor + r.size * 0.5) { r.y = r.floor + r.size * 0.5; if (Math.abs(r.vy) < 1.3) r.still = true; r.vy *= -0.35; r.vx *= 0.55; r.vz *= 0.55; r.w *= 0.5; } }
     stones.visible = rocks.length > 0; stones.count = rocks.length; rocks.forEach((r, i) => { ob.position.set(r.x, r.y, r.z); ob.rotation.set(r.rx, r.ry, 0); ob.scale.setScalar(r.size); ob.updateMatrix(); stones.setMatrixAt(i, ob.matrix); }); stones.instanceMatrix.needsUpdate = true;
     // dizzy!

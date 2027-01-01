@@ -71,7 +71,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   function choose(c, road, dir) {
     const k = dir > 0 ? road.b : road.a, o = along(road, dir > 0 ? road.L : 0), ux = o.dx * dir, uz = o.dz * dir; let best = null, score = -1e9;
     for (const r of corners.get(k)) for (const e of [1, -1]) {
-      if ((e > 0 ? r.a : r.b) !== k || r === road || !(e > 0 ? r.go : r.back)) continue; const q = along(r, e > 0 ? 0 : r.L), t = (q.dx * ux + q.dz * uz) * e; let v = (t < -0.8 ? -7 : t * 1.5) + R() * 1.6 - r.kind * 0.14; if (c.type === 'bus' && r.kind > 3) v -= 6;
+      if ((e > 0 ? r.a : r.b) !== k || r === road || !(e > 0 ? r.go : r.back)) continue; const q = along(r, e > 0 ? 0 : r.L), t = (q.dx * ux + q.dz * uz) * e; let v = (t < -0.8 ? -7 : t * 1.5) + R() * 1.6 - r.kind * 0.14; if (c.type === 'bus' && r.kind > 3) v -= 6; if (road.W > 20 && r.W <= 20) v += 2.1;       // (a big roundabout: don't drive round and round)
       if (v > score) { score = v; best = [r, e]; }
     }
     return best;
@@ -127,7 +127,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     if (g.next > now) return false; g.next = now + 0.12 + R() * 0.06;
     const mine = (o) => { for (let q = o, i = 0; q && i < 6; i++) { q = q.lead; if (q === c) return true; } return false; };       // is that car waiting behind me? Then it can't go first
     for (const [o, h] of j.inside) if (o !== c && touch(c, g, o, h) && !mine(o)) return false;
-    for (const [o, h] of j.wait) if (o !== c && o.live && h.time < g.time - 2.5 && now - h.time > 4 && !h.full && touch(c, g, o, h)) return false;       // somebody else waits longer
+    for (const [o, h] of j.wait) if (o !== c && o.live && h.time < g.time - 2.5 && now - h.time > 4 && !h.full && (h.rank >= g.rank || now - h.time > 14) && touch(c, g, o, h)) return false;       // somebody else waits longer
     if (now - g.time < 14) for (const [o, h] of j.wait) if (o !== c && o.live && h.rank > g.rank && !h.full && touch(c, g, o, h)) return false;       // the bigger street goes first
     // is there room behind the crossroads? Never stop in the middle
     g.full = false; for (const z of c.zebras) if (z.at > g.at + 4 && z.at < g.out + c.L + 1 && z.e.busy > 0) { g.full = true; return false; }
