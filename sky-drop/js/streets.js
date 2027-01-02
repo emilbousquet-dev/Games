@@ -98,6 +98,9 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
   const LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r && !p.y), onPad = (x, z) => LAND.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 2.5);      // nothing stands on the big red targets
   // big stone floors, where the photo from the sky is not sharp enough: around the Arc de Triomphe, and the Trocadéro. [x, z, how big] or [x, z, x, z, how wide]
   const FLOORS = [[1230, -1174.6, 44], [-21, -674, -21, -543, 24], [-63, -545, -61, -372, 12.5], [25.5, -545, 27, -372, 12], [-76, -532, 38, -532, 13.5]];
+  // Streets that cross this street or run next to it. A parked car may not stand on those!
+  function others(r) { const o = [], I = Math.floor(r.x0 / TILE), J = Math.floor(r.z0 / TILE); for (let i = I - 1; i <= Math.floor(r.x1 / TILE) + 1; i++) for (let j = J - 1; j <= Math.floor(r.z1 / TILE) + 1; j++) { const t = tiles.get(i * 1000 + j); if (t) for (const q of t.roads) { const m = q.W / 2 + 4; if (q !== r && q.kind < 6 && q.x0 - m < r.x1 && q.x1 + m > r.x0 && q.z0 - m < r.z1 && q.z1 + m > r.z0) o.push(q); } } return o; }
+  const onStreet = (l, x, z, m) => l.some((q) => { const w = q.W / 2 + m, p = q.p; if (x < q.x0 - w || x > q.x1 + w || z < q.z0 - w || z > q.z1 + w) return false; for (let n = 3; n < q.n * 3; n += 3) { const ux = p[n] - p[n - 3], uz = p[n + 1] - p[n - 2], l2 = ux * ux + uz * uz || 1, k = Math.max(0, Math.min(1, ((x - p[n - 3]) * ux + (z - p[n - 2]) * uz) / l2)), dx = x - p[n - 3] - ux * k, dz = z - p[n - 2] - uz * k; if (dx * dx + dz * dz < w * w) return true; } return false; });
   function build(t) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = tiles.get((t.i + i) * 1000 + t.j + j); if (q) zebrasOf(q); }
     const walk = strips(), road = strips(), over = strips(), L = t.lists = { lamp: list(), bench: list(), signal: list(), metro: list() }; for (const id of PARKED) L[id] = list();
@@ -107,9 +110,9 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
       if (r.kind > 6) continue; const h = r.W / 2, one = r.go !== r.back, paint = r.W > 20 ? 5 : r.kind, ln = lanes(r), many = ln.go.length, marks = paint > 4 ? 0 : (r.two && r.W > 6.8 ? 8 : 0) + (r.two && many > 1 ? 4 : 0) + (r.park ? 1 : 0) + (r.park > 1 ? 2 : 0) + (r.two || many < 2 ? 0 : 16 * (many - 1)), layer = r.deck ? over : road;
       if (!r.deck && r.kind > 0) { walk.strip(r, h + 2.8, 0, r.kind === 6 ? 21 : 20, 0); const p = r.p, e = (r.n - 1) * 3; if (h < 9) { walk.disc(p[0], p[1], h + 2.8, 0, h, 20); walk.disc(p[e], p[e + 1], h + 2.8, 0, h, 20); } }
       layer.strip(r, h, r.deck ? 1.52 : 0, paint, marks); if (!r.deck) { const p = r.p, e = (r.n - 1) * 3; if (h < 9) { road.disc(p[0], p[1], h, 0, h, r.kind); road.disc(p[e], p[e + 1], h, 0, h, r.kind); } }
-      for (let side = 0; side < r.park; side++) for (let s = 9 + hash(r.id, 1) * 3; s < r.L - 9;) {       // parked cars
+      const near = r.park ? others(r) : null; for (let side = 0; side < r.park; side++) for (let s = 9 + hash(r.id, 1) * 3; s < r.L - 9;) {       // parked cars
         const q = hash(r.id * 2 + side, s), id = q < 0.5 ? 'hatch' : q < 0.75 ? 'suv' : q < 0.9 ? 'sedan' : 'van', c = SHAPES.cars[id], full = hash(s, r.id + side * 7) < 0.8; s += c.L / 2;
-        if (full && s < r.L - 9 && !(r.zebras || []).some((w) => Math.abs(w.s - s) < c.L / 2 + 3.4)) { const o = along(r, s), off = (h - 1.02 + hash(s, 3) * 0.12) * (side ? -1 : 1), flip = r.two && side ? Math.PI : 0; push(L[id], o.x - o.dz * off, 0, o.z + o.dx * off, Math.atan2(o.dx, o.dz) + flip + (hash(s, 9) - 0.5) * 0.03, 1, SHAPES.paintColor(hash(r.id, s * 3.1))); }
+        if (full && s < r.L - 9 && !(r.zebras || []).some((w) => Math.abs(w.s - s) < c.L / 2 + 3.4)) { const o = along(r, s), off = (h - 1.02 + hash(s, 3) * 0.12) * (side ? -1 : 1), flip = r.two && side ? Math.PI : 0, x = o.x - o.dz * off, z = o.z + o.dx * off, e = c.L * 0.42; if (![0, e, -e].some((f) => onStreet(near, x + o.dx * f, z + o.dz * f, 0.75) || onStreet([r], x + o.dx * f, z + o.dz * f, -1.35))) push(L[id], x, 0, z, Math.atan2(o.dx, o.dz) + flip + (hash(s, 9) - 0.5) * 0.03, 1, SHAPES.paintColor(hash(r.id, s * 3.1))); }
         s += c.L / 2 + 0.5 + hash(s, 5) * 0.9;
       }
     }

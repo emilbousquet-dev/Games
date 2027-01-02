@@ -105,8 +105,8 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   function where(c, d) { const a = c.pd; let i = c.i; while (i > 1 && a[i - 1] > d) i--; while (i < a.length - 1 && a[i] < d) i++; const t = (d - a[i - 1]) / (a[i] - a[i - 1]); at.x = c.px[i - 1] + (c.px[i] - c.px[i - 1]) * t; at.z = c.pz[i - 1] + (c.pz[i] - c.pz[i - 1]) * t; return i; }
   function place(c) { const q = c.L * 0.3; c.i = where(c, c.d - q); const bx = at.x, bz = at.z; where(c, c.d + q); c.turn = Math.atan2(at.x - bx, at.z - bz); c.x = (at.x + bx) / 2; c.z = (at.z + bz) / 2; c.sin = Math.sin(c.turn); c.cos = Math.cos(c.turn); }
   function forget(c) { c.live = false; for (const g of c.gates || []) leave(c, g); }
-  function tidy(c) {             // throw away the part of the path that is behind the car
-    const d = c.d - c.L; if (c.i > 24) { let n = 0; while (n < c.px.length - 2 && c.pd[n + 1] < d) n++; c.px.splice(0, n); c.pz.splice(0, n); c.pd.splice(0, n); c.i = Math.max(1, c.i - n); } while (c.slow.length && c.slow[0][1] < d) c.slow.shift(); while (c.decks.length > 1 && c.decks[0][1] < d) c.decks.shift(); while (c.zebras.length && c.zebras[0].at < d) c.zebras.shift();
+  function tidy(c) {             // throw away the part of the path that is behind the car (but keep 7 meters, to drive back)
+    const d = c.d - c.L - 7; if (c.i > 24) { let n = 0; while (n < c.px.length - 2 && c.pd[n + 1] < d) n++; c.px.splice(0, n); c.pz.splice(0, n); c.pd.splice(0, n); c.i = Math.max(1, c.i - n); } while (c.slow.length && c.slow[0][1] < d) c.slow.shift(); while (c.decks.length > 1 && c.decks[0][1] < d) c.decks.shift(); while (c.zebras.length && c.zebras[0].at < d) c.zebras.shift();
   }
   function spawnCar(c, p, min, max) {
     for (let tries = 0; tries < 12; tries++) {
@@ -115,7 +115,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       const dir = r.go && r.back ? (R() < 0.5 ? 1 : -1) : r.go ? 1 : -1, s0 = cut(dir > 0 ? r.a : r.b, r), s1 = r.L - cut(dir > 0 ? r.b : r.a, r); if (s1 - s0 < c.L * 1.5 + 3) continue;
       const s = s0 + c.L / 2 + R() * (s1 - s0 - c.L * 1.5 - 3), ls = lanes(r)[dir > 0 ? 'go' : 'back'], i = c.id % ls.length, o = lanePoint(r, dir, ls[i], s + c.L / 2), l = Math.hypot(o.x - p.x, o.z - p.z); if (l < min || l > max || (min > 60 && seen(o.x, o.z, 330))) continue;
       if (CARS.some((e) => e.live && Math.abs(e.x - o.x) < 14 && Math.abs(e.z - o.z) < 14)) continue;
-      c.px = []; c.pz = []; c.pd = []; c.slow = []; c.zebras = []; c.gates = []; c.decks = []; c.i = 1; c.tail = { road: r, dir, lane: i, off: ls[i], to: s1 }; addLane(c, r, dir, ls[i], s, s1); c.slow.push([0, last(c.pd), SPEED[r.kind] * c.keen]); c.decks.push([0, last(c.pd), r.deck]); addZebras(c, r, 0, (e) => (dir > 0 ? e.s : r.L - e.s) <= s1); c.d = c.L / 2; c.v = SPEED[r.kind] * 0.6; c.wait = 0; c.block = null; c.y = r.deck ? 1.52 : 0;
+      c.px = []; c.pz = []; c.pd = []; c.slow = []; c.zebras = []; c.gates = []; c.decks = []; c.i = 1; c.tail = { road: r, dir, lane: i, off: ls[i], to: s1 }; addLane(c, r, dir, ls[i], s, s1); c.slow.push([0, last(c.pd), SPEED[r.kind] * c.keen]); c.decks.push([0, last(c.pd), r.deck]); addZebras(c, r, 0, (e) => (dir > 0 ? e.s : r.L - e.s) <= s1); c.d = c.L / 2; c.v = SPEED[r.kind] * 0.6; c.wait = 0; c.block = c.lead = null; c.back = c.hold = c.backT = 0; c.y = r.deck ? 1.52 : 0;
       let ok = true; while (ok && last(c.pd) < 75) ok = extend(c); if (!ok || (c.gates[0] && c.gates[0].at < c.L + 2)) continue; place(c); c.live = true; return true;
     }
     return false;
@@ -167,6 +167,27 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     return -1;
   }
 
+  // ---------- cars never touch ----------
+  // Two cars are two boxes. Is there a line between them? Then they don't touch. (m = how many meters must stay free)
+  const apart = (a, b, m) => {
+    const dx = b.x - a.x, dz = b.z - a.z, k = Math.abs(a.sin * b.sin + a.cos * b.cos), q = Math.abs(a.sin * b.cos - a.cos * b.sin), al = a.L / 2, aw = a.W / 2, bl = b.L / 2, bw = b.W / 2;
+    return Math.abs(dx * a.sin + dz * a.cos) > al + bl * k + bw * q + m || Math.abs(dx * a.cos - dz * a.sin) > aw + bl * q + bw * k + m || Math.abs(dx * b.sin + dz * b.cos) > bl + al * k + aw * q + m || Math.abs(dx * b.cos - dz * b.sin) > bw + al * q + aw * k + m;
+  };
+  const close2 = (a, b, far) => { const dx = a.x - b.x, dz = a.z - b.z, l = (a.L + b.L) / 2 + 1 + far; return dx * dx + dz * dz < l * l && Math.abs(a.y - b.y) < 1.3; };
+  const GAP = 0.22, clash = (c, l, m) => { for (const o of l) if (close2(c, o, 0) && !apart(c, o, m)) return o; return null; };
+  // Drive this far (or back), but only if the new spot is free. Gives back the car that is in the way.
+  function roll(c, go, near) {
+    const d = c.d, was = clash(c, near, GAP * 0.5), far = was ? Math.hypot(was.x - c.x, was.z - c.z) : 0; c.d += go; place(c); const o = clash(c, near, GAP * 0.5);
+    if (!o || (o === was && Math.hypot(o.x - c.x, o.z - c.z) > far)) return null; c.d = d; place(c); return o;
+  }
+  function roomBehind(c) { const d = c.d, l = CARS.filter((o) => o !== c && o.live && Math.abs(o.x - c.x) < 24 && Math.abs(o.z - c.z) < 24); let m = 0; while (m < 5.5 && c.d - 0.5 - c.L * 0.35 > c.pd[0]) { c.d -= 0.5; place(c); if (clash(c, l, GAP)) break; m += 0.5; } c.d = d; place(c); return m; }
+  // my own box, some meters further on my path: is another car there? Gives back how far I can drive
+  const me2 = { x: 0, y: 0, z: 0, L: 0, W: 0, sin: 0, cos: 1 };
+  function freeWay(c, o, far) {
+    if (!close2(c, o, far)) return far; const q = c.L * 0.3; me2.L = c.L; me2.W = c.W; me2.y = c.y;
+    for (let s = 0.6; s < far; s += 0.6) { where(c, c.d + s - q); const bx = at.x, bz = at.z; where(c, c.d + s + q); const dx = at.x - bx, dz = at.z - bz, l = Math.hypot(dx, dz) || 1; me2.x = (at.x + bx) / 2; me2.z = (at.z + bz) / 2; me2.sin = dx / l; me2.cos = dz / l; if (!apart(me2, o, GAP)) return s - 0.6; } return far;
+  }
+
   // ---------- driving ----------
   const grid = new Map(); let clock = 0;
   function drive(dt, p, reach, me) {
@@ -176,6 +197,9 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       if (c.wreck) { c.v = 0; continue; }
       while (last(c.pd) < c.d + 70) if (!extend(c)) { forget(c); break; } if (!c.live) continue;
       const near = []; { const I = Math.floor(c.x / 40), J = Math.floor(c.z / 40); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const l = grid.get((i + 40000) * 80000 + j + 40000); if (l) for (const o of l) if (o !== c) near.push(o); } }
+      // I blocked somebody: drive back a little, and wait until the other car is gone
+      if (c.back > 0) { const go = Math.min(c.back, dt * 1.7); c.back -= go; c.v = 0; if (roll(c, -go, near) || c.d - c.L * 0.35 < c.pd[0]) c.back = 0; c.hold = clock + 2.2; continue; }
+      if (clock < c.hold) { c.v = 0; continue; }
       const nose = c.d + c.L / 2, look = Math.min(48, 7 + c.v * 0.7 + c.v * c.v / (2 * BRAKE)); let want = 30, stop = 1e9, who = null, first = 1e9;
       for (const [a, b, v] of c.slow) { if (b < c.d || a > nose + look) continue; want = Math.min(want, a <= nose ? v : Math.sqrt(v * v + 2 * BRAKE * (a - nose))); }
       // other cars on my path
@@ -185,6 +209,8 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
         if (c.pass === o.id && clock < c.passT) continue;
         const n = o.L > 7 ? 3 : 1, e = o.L * 0.5 - o.W / 2; for (let q = -n; q <= n; q++) { const h = e * q / n, d = ahead(c, o.x + o.sin * h, o.z + o.cos * h, o.W / 2 + 0.12, c.d + 0.6, nose + look); if (d < 0) continue; first = Math.min(first, d); const room = d - o.W / 2 - 1.3 - nose, same = Math.max(0, o.v * (o.sin * c.sin + o.cos * c.cos)), v = Math.sqrt(Math.max(0, same * same + 2 * BRAKE * room)); if (room <= 0.05) { who = o; if (same < 0.5) stop = Math.min(stop, nose); want = Math.min(want, same * (room < -0.4 ? 0.5 : 0.8)); } else if (v < want) { want = v; who = o; } if (same < 0.5 && d - o.W / 2 - 1.3 < stop) { stop = d - o.W / 2 - 1.3; who = o; } }
       }
+      // and is my whole car free, also in the bends? (the others could be next to me, or come from the side)
+      { const far = Math.min(14, 1.5 + c.v * c.v / (2 * BRAKE) + c.v * 0.35); for (const o of near) { if (o.v > 1 && o.sin * c.sin + o.cos * c.cos > 0.8 && (o.x - c.x) * c.sin + (o.z - c.z) * c.cos < o.L / 2) continue; const d = freeWay(c, o, far); if (d < far && nose + d < stop) { stop = nose + d; who = o; } } }
       for (const q of onRoad) if (Math.abs(q.x - c.x) < 30 && Math.abs(q.z - c.z) < 30) { const d = ahead(c, q.x, q.z, 0.7, c.d + 0.5, nose + look); if (d >= 0) stop = Math.min(stop, d - 1.6); }
       if (me) { const d = ahead(c, me.x, me.z, 0.7, c.d + 0.5, nose + look); if (d >= 0) stop = Math.min(stop, d - 2.2); }         // cars always stop for you!
       // zebras: stop when somebody walks there, or wants to
@@ -193,7 +219,9 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       for (let i = 0; i < c.gates.length; i++) { const g = c.gates[i]; if (g.out < c.d - c.L / 2) { leave(c, g); c.gates.splice(i--, 1); continue; } if (g.ok) continue; if (g.at - nose > look + 4) break; if (i && !c.gates[i - 1].ok) break; if (first < g.at + 1 || !ask(c, g, near, clock)) { stop = Math.min(stop, Math.max(nose, g.at)); break; } }
       const room = stop - nose; if (stop < 1e8) want = Math.min(want, room < 0.15 ? 0 : Math.sqrt(2 * BRAKE * room));
       c.v = Math.max(0, c.v + clamp(want - c.v, -8.5 * dt, 2.5 * dt)); let go = c.v * dt; if (stop < 1e8 && go > Math.max(0, room)) { go = Math.max(0, room); c.v = Math.min(c.v, 1); if (room <= 0.01) c.v = 0; }
-      if (c.v < 0.25) c.wait += dt; else c.wait = Math.max(0, c.wait - dt * 2); c.block = c.v < 0.25 ? who : null; c.lead = who; c.d += go; if (go > 0 || !c.placed) { place(c); c.placed = true; }
+      if (c.v < 0.25) c.wait += dt; else c.wait = Math.max(0, c.wait - dt * 2); c.block = c.v < 0.25 ? who : null; c.lead = who; if (!c.placed) { place(c); c.placed = true; } if (go > 0) { const o = roll(c, go, near); if (o) { c.v = 0; c.wait += dt; c.block = c.lead = who = o; } }
+      // we wait for each other in a circle? Then the one with the most room behind it drives back
+      if (c.wait > 1.6 && c.block && clock > (c.backT || 0)) { const ring = [c]; let q = c.block; while (q && ring.length < 8 && !ring.includes(q)) { ring.push(q); q = q.block; } if (q === c) { let best = null, most = 0.8; for (const e of ring) { if (e.wreck || e.back > 0) { best = null; break; } const m = roomBehind(e); if (m > most) { most = m; best = e; } } if (best) { best.back = Math.min(most, 5); best.hold = 0; } for (const e of ring) e.backT = clock + 4; } }
       if (c.wait > 9 && who && who.wait > 5 && who.sin * c.sin + who.cos * c.cos < 0.6 && clock > (c.passT || 0) + 3) { c.pass = who.id; c.passT = clock + 4; }       // two cars wait for each other: squeeze past
       if (c.wait > 1.5 && who && who.lead === c && who.v < 0.3 && clock > (c.passT || 0) + 3 && (c.x - who.x) * (c.sin + who.sin) + (c.z - who.z) * (c.cos + who.cos) > 0) { c.pass = who.id; c.passT = clock + 4; }       // two lanes become one, and both wait: the one in front goes
       if (c.wait > 24) { const g = c.gates.find((e) => !e.ok); if (g && g.at - nose < 1) { leave(c, g); g.ok = true; g.jam.inside.push([c, g]); } }       // waited much too long at a crossroads: go! (it still stops for cars and people in front of it)
