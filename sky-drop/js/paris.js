@@ -155,23 +155,31 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     return t[(b - v * 125) * 125 + a - u * 125];      // 0 = no, 1 = where the photo is green, 2 = a lawn: grass everywhere
   }
   function growGrass(p) {
-    grass.visible = p.y < 40 && near_ > 0.7 && tuft.instanceCount > 0; if (p.y > 40 || near_ <= 0.7) return; grass.material.uniforms.eye.value.set(p.x, 0, p.z); if (Math.hypot(p.x - grassAt.x, p.z - grassAt.z) < 2.5) return; grassAt.x = p.x; grassAt.z = p.z;
+    grass.visible = p.y < 40 && near_ > 0.7 && tuft.instanceCount > 0; if (p.y > 40 || near_ <= 0.7) return; grass.material.uniforms.eye.value.set(p.x, 0, p.z); if (sow || Math.hypot(p.x - grassAt.x, p.z - grassAt.z) < 2.5) return; grassAt.x = p.x; grassAt.z = p.z;
     const q = pieces.get(Math.floor(p.x / 1000) * 1000 + Math.floor(p.z / 1000)), u = grass.material.uniforms; u.pieceMap = q ? q.uni.pieceMap : none.pieceMap; u.piece = q ? q.uni.piece : none.piece; u.greenMap = q ? q.uni.greenMap : none.greenMap;
-    const step = REACH * 2 / Math.sqrt(BLADES * 1.27), n = Math.ceil(REACH / step), a = root.array; let k = 0; const I = Math.floor(p.x / step), J = Math.floor(p.z / step);
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step; const how = grassHere(x, z); if (!how || noGrass(x, z)) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8 + (how > 1 ? 1 : 0); k++; }
-    tuft.instanceCount = k; root.updateRange.count = k * 3; root.needsUpdate = true;
+    sow = { i: null, k: 0, x: p.x, z: p.z };
+  }
+  // The grass grows a few rows in every frame, so you never feel a hiccup. When all rows are ready, we show the new grass
+  let sow = null; const draft = new Float32Array(BLADES * 3);
+  function sowRows() {
+    if (!sow) return; const step = REACH * 2 / Math.sqrt(BLADES * 1.27), n = Math.ceil(REACH / step), a = draft, I = Math.floor(sow.x / step), J = Math.floor(sow.z / step); let k = sow.k, i = sow.i === null ? -n : sow.i; const t0 = performance.now();
+    for (; i <= n && performance.now() - t0 < 1.2; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step; const how = grassHere(x, z); if (!how || noGrass(x, z)) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8 + (how > 1 ? 1 : 0); k++; }
+    sow.i = i; sow.k = k; if (i <= n) return; root.array.set(draft.subarray(0, k * 3)); tuft.instanceCount = k; root.updateRange.count = k * 3; root.needsUpdate = true; sow = null;
   }
   // how far is the edge of the map, and which way is back?
   map.edge = (p) => {
     const e = (p.x + p.z) * Q, n = (p.x - p.z) * Q, [d, a, b] = [[e - WE, 1, 0], [EA - e, -1, 0], [n - SO, 0, 1], [NO - n, 0, -1]].sort((q, r) => q[0] - r[0])[0];
     return { d, x: (a + b) * Q, z: (a - b) * Q };
   };
+  const PADS = [[0, 330, 36], [0, 12, 26]], LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r);
+  // a little pond under a painted target? Then there is no pond: you want to land there
+  const onTarget = (f) => [...PADS, ...LAND.filter((t) => !t.y).map((t) => [t.x, t.z, t.r])].some(([x, z, r]) => { for (let q = 0; q < f.length; q += 2) if (Math.hypot(f[q] - x, f[q + 1] - z) < r + 2) return true; return false; });
   const flat = Object.fromEntries(['quay', 'water', 'park', 'wood', 'square', 'lawn'].map((k) => [k, numbers(DATA[k])]));
   const each = (d, f) => { for (let i = 0; i < d.length;) { const [r, j] = readShape(d, i, UNIT); i = j; f(r); } };
   const waters = [];
   {
     const pl = pile(), col = rgb(COLORS.water);
-    each(flat.water, (r) => { pl.top(r, 0, col); { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < r[0].length; q += 2) { x0 = Math.min(x0, r[0][q]); x1 = Math.max(x1, r[0][q]); z0 = Math.min(z0, r[0][q + 1]); z1 = Math.max(z1, r[0][q + 1]); } waters.push({ r, x0, x1, z0, z1 }); } });
+    each(flat.water, (r) => { if (onTarget(r[0])) return; pl.top(r, 0, col); { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < r[0].length; q += 2) { x0 = Math.min(x0, r[0][q]); x1 = Math.max(x1, r[0][q]); z0 = Math.min(z0, r[0][q + 1]); z1 = Math.max(z1, r[0][q + 1]); } waters.push({ r, x0, x1, z0, z1 }); } });
     pl.mesh(HD.water('#33483a', FLOOR)).renderOrder = under(-12);
   }
   // is this spot water? We paint small squares of the map (1 km each) and look at the color
@@ -193,7 +201,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   }
 
   // ---------- the buildings, sorted into neighbourhoods of 1 km ----------
-  const PADS = [[0, 330, 36], [0, 12, 26]], LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r), TILE = 1000, tiles = new Map(), sources = [[numbers(DATA.near), 0.1, true], [numbers(DATA.mid), DATA.fine, false], [numbers(DATA.far), UNIT, false]];
+  const TILE = 1000, tiles = new Map(), sources = [[numbers(DATA.near), 0.1, true], [numbers(DATA.mid), DATA.fine, false], [numbers(DATA.far), UNIT, false]];
   sources.forEach(([d, unit], s) => { for (let i = 0; i < d.length;) { const at = i, x = d[i + 3] * unit, z = d[i + 4] * unit, a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; i = skip(d, i + 1); if (s === 2 && Math.abs(x - 8432) < 3 && Math.abs(z + 1817) < 3) continue;      // (this is the Stade de France: js/monuments.js builds it)
     if (!tiles.has(id)) tiles.set(id, { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], solid: false, mesh: null }); tiles.get(id).list.push(s, at); } });
   const WALLS = ['#f1e6cf', '#e9dbbd', '#f6eedd', '#e3d3b4', '#efe0c6'], ROOFS = ['#8fa1b0', '#9badba', '#8698a8'];
@@ -337,7 +345,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- life in the streets: js/streets.js ----------
   streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf, ready: (x, z) => solidAt(x, z), touching: (x, h, z) => { solidAt(x, z); const c = SD.World.solidIn(map, x, 5, z); return c && Math.abs(c.y1 - h) < 7 ? c : null; } });
-  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); growGrove(p, SD.Player.state); fronts.update(p, near_, false, dt); if (rails) rails.update(dt, p, near_, SD.Player.state); };
+  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); sowRows(); growGrove(p, SD.Player.state); fronts.update(p, near_, false, dt); if (rails) rails.update(dt, p, near_, SD.Player.state); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).
   const done = { x: 1e9, z: 1e9 };
@@ -473,7 +481,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   { const o = floors.mesh(streets.deckRoad), n = o.geometry.attributes.position.count, w = new Uint8Array(n * 2); for (let i = 0; i < n; i++) w[i * 2] = 22; o.geometry.setAttribute('way', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); o.geometry.setAttribute('what', new THREE.BufferAttribute(w, 2)); o.renderOrder = 0.5; }      // stone floor on every bridge
   // train tracks, the metro on its iron bridges, and trains: js/rails.js
   { const street = (x, z, m) => { const t = streets.tiles.get(Math.floor(x / 500) * 1000 + Math.floor(z / 500)); if (t) for (const r of t.roads) { if (r.kind > 5) continue; const w = r.W / 2 + m; if (x < r.x0 - w || x > r.x1 + w || z < r.z0 - w || z > r.z1 + w) continue; const p = r.p; for (let q = 3; q < r.n * 3; q += 3) { const ax = p[q - 3], az = p[q - 2], ex = p[q] - ax, ez = p[q + 1] - az, k = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); if (Math.hypot(x - ax - ex * k, z - az - ez * k) < w) return true; } } return false; };
-    rails = map.rails = railway.build({ crossed: street, free: (x, z) => !street(x, z, 0.7) }); }
+    rails = map.rails = railway.build({ crossed: street, free: (x, z) => !street(x, z, 0.7) }); const was = onRails; onRails = (x, z) => was(x, z) || street(x, z, 0.3); }
   // stone railings
   {
     const d = new Int16Array(bytes(SD.STREET_MAP.rails).buffer), k = SD.STREET_MAP.unit, pos = [], nor = [], uv = [];

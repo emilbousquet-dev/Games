@@ -3,6 +3,17 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
+> **New in 0.11: PARIS IS ALIVE!** 🚇
+> - The **metro** drives over its real iron bridges, and trains drive on the real train tracks. They brake when you stand on the tracks.
+> - **Traffic lights** really work. Cars stop on red, people walk on green. Press the yellow **button** (`B`) to get the green man!
+> - People go somewhere: they walk on the sidewalk, cross at the zebra crossing, open doors and go inside. Some stand on their balcony and wave.
+> - **Voices!** The pilot asks "You ready?", your fans shout, and people say "Excuse me!" when you stand in their way.
+> - A new plane with a side door and a pilot. Jump when it says **JUMP!** and you fall right through the first ring.
+> - Every house looks different now: real 3D balconies, shop covers, front doors, different chimneys, and lines between the roofs.
+> - Trees have brown oak trunks with branches. Crash into one and you fall out: **OOF!** But you live.
+> - Crash, and there is a hole shaped like your body, in the ground or in the car. And every time there is another joke.
+> - Every car has its own number plate (random ones). Birds fly around the houses. The targets are painted flat on the ground.
+
 > **New in 0.10: a much better PARIS!** 🇫🇷 An airplane measured the real city with a laser, and now we use that:
 > - Grass only grows where it really grows. No more random grass on the streets!
 > - Every house has its real height, and 245,000 trees stand in their real places with their real size.
@@ -23,7 +34,7 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 ## The places
 
 - **Paris** 🗼: the **whole city**, taken from a real map! Every street, park and bridge is in the right place, with more than 100 000 trees.
-  Steer the plane before you jump, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
+  Fly far with your parachute, and you can visit Notre-Dame, the Louvre, Sacré-Cœur, the Arc de Triomphe or the skyscrapers of La Défense.
   Land on the lawn (**Champ de Mars**), fly between the tower's legs (**Under the Tower**), or land on **The Very Top**.
   New: **Trocadéro**, **Golden Dome**, **Louvre Pyramid**, **Notre-Dame**, **Sacré-Cœur** and the roof of the **Arc de Triomphe**.
 - **London** 🎡: every house has its **real shape**, from a real map. Land on top of **The Gherkin** (the target is small!), next to **Tower Bridge**, in front of **Big Ben**, or next to the **London Eye**, a giant wheel that turns.
@@ -40,7 +51,7 @@ Jump out of a plane, **dive through the rings** as fast as you can, open your **
 | `Shift` | **DIVE!** (360 km/h) | |
 | `Space` | open the parachute | |
 
-The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound.
+The arrow keys work too. `R` = jump again, `N` = next jump, `P` = menu, `M` = sound, `B` = the button at a traffic light.
 
 **The camera** 🎥: drag the mouse (or press `Q` and `E`) to turn it. It stays where you put it! `C` = back behind you.
 **First person** 👀: press `V`. You only see your own arms, and when you look around your whole body turns. Press `V` again to go back.
@@ -57,6 +68,7 @@ On a phone: left thumb steers, buttons on the right, **Eyes** = first person.
 | Right stick | turn the camera (press the stick = behind you) |
 | `View` | first person |
 | `Y` / `X` / `Start` | jump again / next jump / menu |
+| `B` | the button at a traffic light |
 
 In the menu, choose with the left stick and pick with `A`.
 
@@ -64,7 +76,7 @@ Open your parachute in the **pink part** of the bar on the left. Too late = **WA
 There are five different crashes: head first, on your tummy, in the water, against a wall, and on a car (the car gets flat, with you inside!). Press `Space` to try again.
 Watch out for the people on the street: if you crash on top of somebody, they don't survive.
 
-**Trees save you** 🌳: fall into a tree and you hang on a branch, alive! Press `Space` to climb down.
+**Trees save you** 🌳: crash into a tree and you fall out of it. **OOF!** But you are alive! Press `Space` to get up.
 
 ## Points
 
@@ -84,6 +96,8 @@ Watch out for the people on the street: if you crash on top of somebody, they do
 - Find the Arc de Triomphe, Notre-Dame, the Opéra with its green dome and the glass pyramid of the Louvre in Paris.
 - Walk off the roof of the tower and open your parachute.
 - Run at the pigeons. 🐦
+- Land on the metro bridge, and stand in front of the metro. 🚇
+- Stand in front of somebody who walks. 🗣️
 - Every jump has one cloud right next to the rings. Fly through it! ☁️
 - Look up at the sun.
 
@@ -115,14 +129,22 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/street-models.js` | the shapes of the cars, lamps, benches and boats |
 | `js/streets.js` | paints the roads and the zebra crossings, and puts the lamps, benches and parked cars there |
 | `js/traffic.js` | drives the cars and makes the people walk |
-| `js/crash.js` | dust, cracks, stars, splashes and bubbles when you crash |
+| `js/lights.js` | the traffic lights: who has green, and the button |
+| `js/walkers.js` | where the people walk, and the doors they go through |
+| `js/facade.js` | the fronts of the houses: windows, doors, balconies and shop covers in 3D |
+| `js/rails.js`, `js/rails-map.js` | the train tracks, the metro bridges and the trains |
+| `js/plane.js` | the plane, its door and its pilot |
+| `js/voices.js` | the voices of the pilot, of you and of the people |
+| `js/jokes.js` | what the game says when you crash |
+| `js/crash.js` | holes, dust, cracks, stars, splashes and bubbles when you crash |
 | `js/landmarks.js` | the Eiffel Tower, Arc de Triomphe and Notre-Dame models |
 | `js/player.js` | the skydiver: how you fall, fly and land |
-| `js/sound.js` | the sounds (made with math, no sound files!) |
+| `js/sound.js` | the sounds (made with math!), and it plays the voices |
 | `js/game.js` | keys, camera, points and the main loop |
 | `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
 | `tools/make-clouds.py`, `tools/make-people.js`, `tools/make-people.py`, `tools/make-you.py` | the programs that made the cloud pictures and the people (you don't need them to play) |
-| `tools/get-ground.py`, `tools/make-ground.py`, `tools/walls.py` | the programs for the laser heights and the grass (you don't need them to play) |
+| `tools/get-ground.py`, `tools/make-ground.py`, `tools/walls.py`, `tools/tidy-yards.py` | the programs for the laser heights and the grass (you don't need them to play) |
+| `tools/make-rails.py`, `tools/make-voices.py` | the programs that made the train tracks and the voices (you don't need them to play) |
 | `tools/make-paris.py`, `tools/make-streets.py`, `tools/clean-trees.py`, `tools/make-london.py` | the programs that made the map files (you don't need them to play) |
 
 ## Thank you to
@@ -131,6 +153,8 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
   `js/paris-map.js`, `js/street-map.js` and the map in `js/london-map.js` are under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 - **Photos of Paris from the air**: BD ORTHO 2021, © [IGN](https://geoservices.ign.fr/bdortho), French Open Licence ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)). We changed the colors and cut them in pieces.
 - **Heights of houses, roofs and trees**: [LiDAR HD](https://geoservices.ign.fr/lidarhd), and **where the grass is**: [CoSIA](https://geoservices.ign.fr/cosia), both © IGN, French Open Licence (Licence Ouverte 2.0). We turned them into numbers for `js/paris-map.js` and `js/ground-map.js`.
+- **Train, tram and metro tracks**: [BD TOPO](https://geoservices.ign.fr/bdtopo), © IGN, French Open Licence (Licence Ouverte 2.0). We turned them into numbers for `js/rails-map.js`.
+- **Voices**: computer voices made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache License 2.0.
 - **Grass, gravel and asphalt**: [Poly Haven](https://polyhaven.com), CC0 (free for everyone).
 - **Eiffel Tower, Arc de Triomphe, Notre-Dame, Big Ben, Tower Bridge, St Paul's and White Tower models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js` and `js/london-map.js`).
 - **The people**: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft, MIT License (the full text is in `js/people/LICENSE.txt`). We painted the jumpsuit and changed the colors of some clothes.
