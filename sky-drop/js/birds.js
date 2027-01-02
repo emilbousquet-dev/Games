@@ -49,10 +49,20 @@ SD.Birds = (function () {
 
   // ---------- where do they live? ----------
   const floorAt = (x, z, y) => SD.World.floorAt(x, z, y), dry = (x, z, y) => { const f = floorAt(x, z, y + 1); if (f.water || Math.abs(f.y - y) > 1.2) return false; for (const [i, j] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) { const g = floorAt(x + i, z + j, y + 1); if (g.water || Math.abs(g.y - f.y) > 0.9) return false; } return !SD.World.bump(new THREE.Vector3(x, f.y + 0.1, z)); };
-  function home(f, x, z, y, near, far, yaw, wide) {      // find a free spot on the ground
-    for (let i = 0; i < 30; i++) { const a = yaw + (R() - 0.5) * wide, d = near + R() * (far - near), hx = x + Math.sin(a) * d, hz = z + Math.cos(a) * d; if (!dry(hx, hz, y)) continue; f.x = hx; f.z = hz; f.y = floorAt(hx, hz, y + 1).y; f.state = 'sit'; f.time = 0; for (const b of f.list) sit(f, b); return true; } return false;
+  // Birds never fly into a building. hit = is there a wall here? over = the lowest free height here (1e9 = no way)
+  const hit = (x, y, z, m) => SD.World.inWall(x, y, z, m), over = (x, z, y, most) => { for (let h = y; h < y + most; h += 3) if (!hit(x, h, z, 2)) return h; return 1e9; };
+  const free = (x, z, y, rs, hs) => { for (const q of rs) for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832; for (const h of hs) if (hit(x + Math.cos(a) * q, y + h, z + Math.sin(a) * q, 4)) return false; } return true; };
+  const lift = (x, z, y, rs, hs) => { for (let i = 0; i < 90; i++, y += 6) if (free(x, z, y, rs, hs)) return y; return y; };
+  // the pigeons look around first: how much room is there, and how high do they have to be to fly a round over the roofs?
+  function scout(f) {
+    f.room = 30; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832; for (let d = 4; d < f.room; d += 2.5) if (hit(f.x + Math.cos(a) * d, f.y + 4, f.z + Math.sin(a) * d, 1) || hit(f.x + Math.cos(a) * d, f.y + 11, f.z + Math.sin(a) * d, 1)) { f.room = d; break; } }
+    let best = null; for (const k of [1, 0.7, 0.45]) { let top = f.y + 9; for (let i = 0; i < 20 && top < 1e8; i++) for (const q of [15, 20, 25]) { const a = i / 20 * 6.2832; top = Math.max(top, over(f.x + Math.cos(a) * q * k, f.z + Math.sin(a) * q * k, top, 45)); } const cost = top + (1 - k) * 14; if (!best || cost < best.cost) best = { k, top, cost }; }
+    f.k = best.k; f.high = best.top > 1e8 ? f.y + 9 : best.top; f.tight = best.top > 1e8; f.up = Math.max(2.5, Math.min(9, f.room - 3));
   }
-  function sit(f, b) { const a = R() * 6.3, d = Math.sqrt(R()) * 3.6; b.hx = f.x + Math.cos(a) * d; b.hz = f.z + Math.sin(a) * d; b.x = b.hx; b.z = b.hz; b.y = f.y; b.yaw = R() * 6.3; b.fold = 1; b.wait = R() * 2; b.go = 0; b.up = false; b.vx = b.vy = b.vz = 0; b.pitch = b.roll = 0; }
+  function home(f, x, z, y, near, far, yaw, wide) {      // find a free spot on the ground
+    for (let i = 0; i < 30; i++) { const a = yaw + (R() - 0.5) * wide, d = near + R() * (far - near), hx = x + Math.sin(a) * d, hz = z + Math.cos(a) * d; if (!dry(hx, hz, y)) continue; f.x = hx; f.z = hz; f.y = floorAt(hx, hz, y + 1).y; f.state = 'sit'; f.time = 0; scout(f); if (f.room < (i < 20 ? 9 : 6)) continue; f.wide = Math.min(3.6, f.room - 2.5); for (const b of f.list) sit(f, b); return true; } return false;
+  }
+  function sit(f, b) { const a = R() * 6.3, d = Math.sqrt(R()) * f.wide; b.hx = f.x + Math.cos(a) * d; b.hz = f.z + Math.sin(a) * d; b.x = b.hx; b.z = b.hz; b.y = f.y; b.yaw = R() * 6.3; b.fold = 1; b.wait = R() * 2; b.go = 0; b.up = false; b.vx = b.vy = b.vz = 0; b.pitch = b.roll = 0; }
   const group = (kind, n, more) => { const f = { kind, list: Array.from({ length: n }, (_, i) => ({ i, s: R(), t: R() * 6.3, size: 0.94 + R() * 0.12 })), on: false, ...more }; flocks.push(f); return f; };
   const vees = [group('goose', 15, { type: 'v' }), group('goose', 11, { type: 'v' })], gulls = [group('gull', 9, { type: 'sail' }), group('gull', 7, { type: 'sail' })], pigeons = [0, 1, 2, 3].map((i) => group('pigeon', 12 + (i % 2) * 3, { type: 'crumbs', state: 'sit' }));
   function reset(t) {
@@ -60,10 +70,10 @@ SD.Birds = (function () {
     // One V flies in front of the plane, the same way as you. The other one makes a big circle next to the rings.
     // (Birds always fly in the direction of their beak: a goose can't fly sideways!)
     const P = SD.Player.plane.pos, go = Math.hypot(e.x - P.x, e.z - P.z) || 300; Object.assign(vees[0], { on: true, R: 0, x: e.x - fx * (go - 105) + sx * 34, y: e.y - 13, z: e.z - fz * (go - 105) + sz * 34, yaw: e.yaw, v: 55 });
-    const r = t.rings[Math.min(6, t.rings.length - 1)].pos; Object.assign(vees[1], { on: true, R: 130, cx: r.x + sx * 175, y: r.y - 12, cz: r.z + sz * 175, a: Math.atan2(-sz, -sx) - 1.1, x: r.x, z: r.z, yaw: 0, v: 17 });
+    const r = t.rings[Math.min(6, t.rings.length - 1)].pos; Object.assign(vees[1], { on: true, R: 130, cx: r.x + sx * 175, y: r.y - 12, cz: r.z + sz * 175, a: Math.atan2(-sz, -sx) - 1.1, x: r.x, z: r.z, yaw: 0, v: 17 }); vees[1].y = lift(vees[1].cx, vees[1].cz, vees[1].y, [113, 130, 147], [-5, 5]);
     // seagulls over the water, close to where you land
-    const wet = []; for (let i = 0; i < 90; i++) { const a = i * 2.4, d = 60 + i * 9, x = t.x - fx * 120 + Math.cos(a) * d, z = t.z - fz * 120 + Math.sin(a) * d; if (map.floor(x, z).water) wet.push([x, z]); } gulls.forEach((g, i) => { const w = wet[i * 5] || wet[0]; g.on = true; g.x = w ? w[0] : t.x + (i ? 90 : -70); g.z = w ? w[1] : t.z + (i ? -60 : 80); g.y = Math.max(0, map.floor(g.x, g.z).y) + 26 + i * 22; });
-    pigeons.forEach((f, i) => { f.on = home(f, t.x, t.z, t.y - 1.5, t.r + 6, t.r + (i < 2 ? 14 : 45), e.yaw + Math.PI * (i < 2 ? 1 : i / 2), i < 2 ? 1.6 : 3) || home(f, t.x, t.z, t.y - 1.5, t.r + 4, t.r + 90, 0, 6.3); });
+    const wet = []; for (let i = 0; i < 90; i++) { const a = i * 2.4, d = 60 + i * 9, x = t.x - fx * 120 + Math.cos(a) * d, z = t.z - fz * 120 + Math.sin(a) * d; if (map.floor(x, z).water) wet.push([x, z]); } gulls.forEach((g, i) => { const w = wet[i * 5] || wet[0]; g.on = true; g.x = w ? w[0] : t.x + (i ? 90 : -70); g.z = w ? w[1] : t.z + (i ? -60 : 80); g.y = lift(g.x, g.z, Math.max(0, map.floor(g.x, g.z).y) + 26 + i * 22, [12, 24, 36, 49], [-8, 5, 19]); });
+    pigeons.forEach((f, i) => { f.on = home(f, t.x, t.z, t.y, t.r + 6, t.r + (i < 2 ? 14 : 45), e.yaw + Math.PI * (i < 2 ? 1 : i / 2), i < 2 ? 1.6 : 3) || home(f, t.x, t.z, t.y, t.r + 4, t.r + 90, 0, 6.3); });
   }
 
   const ob = new THREE.Object3D(); ob.rotation.order = 'YXZ'; let meal = 0;
@@ -98,15 +108,16 @@ SD.Birds = (function () {
       let amp = 0, peck = 0;
       if (!b.up && f.state === 'fly' && (b.wait -= dt) < 0) { b.up = true; const a = Math.atan2(b.x - p.x, b.z - p.z) + (R() - 0.5) * 1.5; b.vx = Math.sin(a) * 4; b.vz = Math.cos(a) * 4; b.vy = 4 + R() * 2; }
       if (b.up) {
-        b.air += dt; let tx, ty, tz; const home_ = f.state === 'land'; if (home_) { tx = b.hx; tz = b.hz; const d = Math.hypot(tx - b.x, tz - b.z); ty = f.y + Math.min(14, d * 0.45); if (d < 0.7 && b.y < f.y + 0.5) { b.up = false; b.x = b.hx; b.z = b.hz; b.y = f.y; b.pitch = b.roll = 0; b.wait = R() * 2; b.go = 0; } }
-        else { const a = f.time * 0.75 * f.turn + b.s * 1.6, r = 15 + b.s * 9; tx = f.x + Math.cos(a) * r; tz = f.z + Math.sin(a) * r; ty = f.y + 9 + b.s * 7 + Math.sin(a * 2) * 2; }
+        b.air += dt; let tx, ty, tz; const home_ = f.state === 'land'; const low = b.y < f.high - 1.5, slow = low && f.high > f.y + 10; let fast = 11; if (home_) { tx = b.hx; tz = b.hz; const d = Math.hypot(tx - b.x, tz - b.z); ty = f.y + Math.min(14, d * 0.45); if (d > f.up + 1 && f.high > f.y + 10) ty = Math.max(ty, f.high); if (d < 0.7 && b.y < f.y + 0.5) { b.up = false; b.x = b.hx; b.z = b.hz; b.y = f.y; b.pitch = b.roll = 0; b.wait = R() * 2; b.go = 0; } }
+        else { const a = f.time * (slow || f.tight ? 1.5 : 0.75) * f.turn + b.s * (slow ? 6 : 1.6), r = slow || f.tight ? f.up * (0.5 + b.s * 0.5) : (15 + b.s * 9) * f.k; tx = f.x + Math.cos(a) * r; tz = f.z + Math.sin(a) * r; ty = slow ? f.high + 5 : f.high + 1 + b.s * 7 + Math.sin(a * 2); if (slow || f.tight) fast = 7; }      // between houses: first up in a small circle, then over the roofs
         if (b.up) {
-          const dx = tx - b.x, dy = ty - b.y, dz = tz - b.z, d = Math.hypot(dx, dy, dz) + 0.01, v = home_ ? Math.min(10, 1.6 + d * 0.9) : 11, k = Math.min(1, dt * (home_ ? 3.2 : 2)); b.vx += (dx / d * v - b.vx) * k; b.vy += (dy / d * v - b.vy) * k; b.vz += (dz / d * v - b.vz) * k; b.x += b.vx * dt; b.y = Math.max(f.y, b.y + b.vy * dt); b.z += b.vz * dt;
+          const dx = tx - b.x, dy = ty - b.y, dz = tz - b.z, d = Math.hypot(dx, dy, dz) + 0.01, v = home_ ? Math.min(10, 1.6 + d * 0.9) : fast, k = Math.min(1, dt * (home_ ? 3.2 : fast < 9 ? 4.5 : 2)), ox = b.x, oz = b.z; b.vx += (dx / d * v - b.vx) * k; b.vy += (dy / d * v - b.vy) * k; b.vz += (dz / d * v - b.vz) * k; b.x += b.vx * dt; b.y = Math.max(f.y, b.y + b.vy * dt); b.z += b.vz * dt;
+          const q = 0.35; if (hit(b.x + b.vx * q, b.y + b.vy * q, b.z + b.vz * q, 0.5)) { b.vy += 30 * dt; b.vx += (f.x - b.x) * 1.5 * dt; b.vz += (f.z - b.z) * 1.5 * dt; } if (hit(b.x, b.y, b.z, 0.3)) { b.x = ox; b.z = oz; b.vx *= -0.3; b.vz *= -0.3; b.vy = Math.max(b.vy, 3); }
           const yaw = Math.atan2(b.vx, b.vz), was = b.yaw; b.yaw = turnTo(b.yaw, yaw, dt * 7); b.roll = U.damp(b.roll, U.clamp((was - b.yaw) / Math.max(dt, 0.004) * 0.28, -0.9, 0.9), 6, dt); b.pitch = U.damp(b.pitch, -Math.atan2(b.vy, Math.hypot(b.vx, b.vz)) * 0.7 - (home_ && d < 4 ? 0.5 : 0), 8, dt); amp = b.air < 1.6 || b.vy > 0.8 || home_ ? 1.05 : 0.25 + 0.7 * U.smooth(-0.3, 0.4, Math.sin(time * 2.1 + b.t)); b.fold = Math.max(0, b.fold - dt * 8);
         }
       }
       if (!b.up) {        // walk a bit, pick up a crumb, look around
-        b.fold = Math.min(1, b.fold + dt * 6); if ((b.go -= dt) < 0) { b.go = 0.6 + R() * 2.2; b.job = R() < 0.5 ? 'peck' : R() < 0.6 ? 'walk' : 'look'; if (b.job === 'walk') b.to = Math.hypot(b.x - f.x, b.z - f.z) > 3.4 ? Math.atan2(f.x - b.x, f.z - b.z) : b.yaw + (R() - 0.5) * 2.5; }
+        b.fold = Math.min(1, b.fold + dt * 6); if ((b.go -= dt) < 0) { b.go = 0.6 + R() * 2.2; b.job = R() < 0.5 ? 'peck' : R() < 0.6 ? 'walk' : 'look'; if (b.job === 'walk') b.to = Math.hypot(b.x - f.x, b.z - f.z) > f.wide - 0.2 ? Math.atan2(f.x - b.x, f.z - b.z) : b.yaw + (R() - 0.5) * 2.5; }
         if (b.job === 'walk') { b.yaw = turnTo(b.yaw, b.to, dt * 4); b.x += Math.sin(b.yaw) * 0.55 * dt; b.z += Math.cos(b.yaw) * 0.55 * dt; b.hx = b.x; b.hz = b.z; peck = Math.sin(time * 16 + b.t) * 0.05; } else if (b.job === 'peck') peck = 0.75 * Math.pow(Math.max(0, Math.sin(time * 5 + b.t)), 2);
       }
       put('pigeon', b, b.x, b.y + 0.088 * 1.15 * b.fold, b.z, b.yaw, b.pitch + peck, b.roll, 1.15 * b.size, time * 42 + b.t * 5, amp * (1 - b.fold), 0.12 * (1 - b.fold), b.fold, f.y);
