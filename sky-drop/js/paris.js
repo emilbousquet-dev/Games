@@ -208,7 +208,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       uniform sampler2D wallMap, wallBump; varying vec4 vInfo; varying vec3 vSpot; varying vec3 vSide; ${HD.NOISE} ${HD.SKYFN} ${PHOTO}
       vec3 bumpN; float shiny = 0.0;`).replace('#include <color_fragment>', `#include <color_fragment>
       vec3 N0 = normalize(vSide); bumpN = N0;
-      float H = vInfo.z / 100.0, big_ = H < 2.0 ? 1.0 : H < 45.0 ? 1.15 : 1.0, len = max(vInfo.y / 20.0 / big_, 0.1), u = len - vInfo.x / 20.0 / big_, y = H < 45.0 ? vSpot.y / big_ : vSpot.y - 6.75, seed = floor(vInfo.w + 0.5);
+      // (whole numbers: or the size of a wall is a tiny bit different in every pixel, and the windows flicker)
+      float H = floor(vInfo.z + 0.5) / 100.0, big_ = H < 2.0 ? 1.0 : H < 45.0 ? 1.15 : 1.0, len = max(floor(vInfo.y + 0.5) / 20.0 / big_, 0.1), u = len - vInfo.x / 20.0 / big_, y = H < 45.0 ? vSpot.y / big_ : vSpot.y - 6.75, seed = floor(vInfo.w + 0.5);
       vec2 ux = vec2(dFdx(u), dFdx(y)), uy = vec2(dFdy(u), dFdy(y)); float pick = h21(vec2(seed, 3.7)), pick2 = h21(vec2(seed, 9.1));
       if (N0.y < 0.5) {
         vec3 T = vec3(N0.z, 0.0, -N0.x);

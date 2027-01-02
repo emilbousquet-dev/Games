@@ -181,7 +181,8 @@ for i, r in enumerate(prow):
 SELF = ('Colonne Vendôme', 'Colonne de Juillet', 'Obélisque de Louxor', 'Notre-Dame de Paris', 'Arc de Triomphe de', 'Pyramide', 'Tour Eiffel')      # we have our own models of these
 # these get a roof made of laser points: too special for a flat block
 DRAPE = re.compile(r"Palais du Louvre|^Grand Palais|^Petit Palais|^Musée d'Orsay|Gare du Musée|Palais de Chaillot|^Gare du Nord|^Gare de l|^Gare de Lyon|^Gare d'Aust|^Gare Saint-L|Institut de France|Bourse de Commerce|Sulpice|Trinité|Vincent-de-Paul|Hôtel des Invalides|Louis des Invalides|Hôtel de la Marine|Hôtel de Crillon|Samaritaine|Galeries Lafayette|^Printemps|^Philharmonie|Fondation Louis V|Palais de l'Élysée|Tribunal de|Théâtre du Ch|Théâtre de la Ville|Hôtel de la Monnaie|France, Richelieu|[ÉE]cole [Mm]ilitaire|Opéra Garnier|Palais Brongniart|Palais de la Bourse|Palais de Tokyo|Bibliothèque Sainte-Gen|^Sorbonne|Salpêtrière|Hôtel de Ville|Hôtel de ville|Conseil d'|Palais-Royal|Palais Royal|Accor Arena|Parc des Princes|Grande [Hh]alle|Cité des [Ss]ciences|Palais des Congrès|Canopée|Maison de la Radio|Institut du Monde|Gare Montp|Gare de Paris-B|Palais Galliera|Musée Guimet|Cirque d'Hiver|Court Philippe|Court Suzanne|Stade Charl|Stade Jean-B|Stade de France|Muséum|Grande [Gg]alerie|Manufacture|Val-de-Gr")
-drape = [i for i in np.flatnonzero((out(xy) < 1.25) & (np.abs(xy).max(1) < 7900) & ~drop & L1.has(xy, 150) & (area > 260)) if not any(q in names_[i] for q in SELF) and ((DRAPE.search(names_[i]) and area[i] > 500) or (cls_[i] in ('church', 'cathedral', 'chapel', 'synagogue') and area[i] > 380) or (cls_[i] in ('stadium', 'grandstand') and area[i] > 1500))]
+isOpera = np.array(['Opéra Garnier' in q for q in names_]) & (area > 5000)
+drape = [i for i in np.flatnonzero(~isOpera & (out(xy) < 1.25) & (np.abs(xy).max(1) < 7900) & ~drop & L1.has(xy, 150) & (area > 260)) if not any(q in names_[i] for q in SELF) and ((DRAPE.search(names_[i]) and area[i] > 500) or (cls_[i] in ('church', 'cathedral', 'chapel', 'synagogue') and area[i] > 380) or (cls_[i] in ('stadium', 'grandstand') and area[i] > 1500))]
 used = 0; own = np.zeros(len(g), bool)
 for k_, ids in groups.items():
     if any(q in names_[k_] for q in SELF) or (len(ids) < 6 and area[k_] > 380 and L1.has(xy[k_:k_ + 1], 150)[0] and out(xy[k_:k_ + 1])[0] < 1.25 and (DRAPE.search(names_[k_]) or cls_[k_] in ('church', 'cathedral', 'chapel', 'synagogue'))) or not L1.has(xy[k_:k_ + 1], 60)[0] or (out(xy[k_:k_ + 1])[0] > 1.15 and max(prow[i]['height'] or 0 for i in ids) < 70) or np.abs(xy[k_]).max() > 7900 or names_[k_] in ('Opéra Garnier', 'Grand Palais', 'Palais du Louvre', 'Hôtel des Invalides', 'Hôtel de Ville', 'Hôtel de ville de Paris', 'Hôtel de Ville de Paris') or wetHouse[k_]: continue
@@ -189,10 +190,23 @@ for k_, ids in groups.items():
     if not low or shapely.area(shapely.union_all(shapely.make_valid(parts[low]))) < area[k_] * 0.55: continue
     own[k_] = True; used += 1; paint = look(k_, max(tops.values()))
     for i in ids: piece(parts[i], prow[i], tops[i])
-green_ = np.zeros(len(g), bool); green_[STRtree(shapely.points(xy)).query(shapes['park'], predicate='intersects')[1]] = True; green_[STRtree(shapely.points(xy)).query(shapes['wood'], predicate='intersects')[1]] = True; green_ &= (out(xy) < 1.3) & ~own & ~drop & (np.abs(xy).max(1) < 7900) & (area < 1500) & (h < 20) & ~np.isin(cls_, ['apartments', 'residential', 'office'])
+green_ = np.zeros(len(g), bool); green_[STRtree(shapely.points(xy)).query(shapes['park'], predicate='intersects')[1]] = True; green_[STRtree(shapely.points(xy)).query(shapes['wood'], predicate='intersects')[1]] = True; green_ |= (np.hypot(xy[:, 0] - 2447, xy[:, 1] - 3291) < 95) & (area < 1100); green_ &= (out(xy) < 1.3) & ~own & ~drop & (np.abs(xy).max(1) < 7900) & (area < 1500) & (h < 20) & ~np.isin(cls_, ['apartments', 'residential', 'office'])
 for i in np.flatnonzero(green_):      # little houses and chapels in parks: old stone, no shops
     paint = (1 if h[i] > 5.5 else 3) << 2 | 1 << 4 | (i % 90) << 8; own[i] = True
     strips(shapely.simplify(g[i], 0.4), 'along', 0, h[i] + 0.6, min(2.6, h[i] * 0.3), [0, 1, 0], [-1, 0, 1]) if len(shapely.get_coordinates(shapely.simplify(g[i], 0.4))) < 7 else put(g[i], 0, h[i])
+for i in np.flatnonzero(isOpera)[:1]:      # the Opéra: every part has the size that the laser measured. u = from the front door to the back, v = from left to right
+    own[i] = True; O, U, V = np.array([2993.25, 860.4]), np.array([0.48894, -0.87232]), np.array([0.87232, 0.48894])
+    box = lambda a, b, c, d: shapely.Polygon([O + U * q + V * w for q, w in ((a, c), (b, c), (b, d), (a, d))]); disc = lambda u, v, r_, n=28: shapely.Polygon([O + U * (u + r_ * math.cos(t)) + V * (v + r_ * math.sin(t)) for t in np.arange(n) / n * 2 * math.pi])
+    style = lambda wall, roof: wall << 2 | roof << 4 | 7 << 8
+    paint = style(1, 0); parts_ = ((-76, -20, -29.5, 29.5, 29), (-20, 48, -29.5, 29.5, 30), (48, 62, -25, 25, 28))
+    for q in polygons(np.array([shapely.difference(g[i], shapely.union_all([box(*q[:4]) for q in parts_]))])): put(q, 0, 24.5)
+    for a, b, c, d, top in parts_: put(shapely.intersection(g[i], box(a, b, c, d)), 0, top)
+    paint = style(3, 4); put(shapely.intersection(g[i], box(-76, -61, -30, 30)), 27.6, 30.6); put(box(5.4, 47.1, -28.6, 28.6), 47.6, 49.6); put(disc(-2, 0, 18.8), 37, 38.6)
+    paint = style(3, 3); strips(box(6, 46.5, -28, 28), 'across', 24, 64.5, 15, [0, 1, 0], [-1, 0, 1]); put(disc(-2, 0, 18), 24, 38); put(disc(-2, 0, 17.6), 38, 48.5, None, 3, 10); put(disc(-2, 0, 3.6, 16), 46, 51); paint = style(3, 2); put(disc(-2, 0, 3.9, 16), 51, 54, None, 3, 2.9)
+    for s_ in (-1, 1):
+        paint = style(1, 3); put(disc(-6, 41 * s_, 8.6), 0, 27); paint = style(3, 4); put(disc(-6, 41 * s_, 9), 26.2, 27.4); paint = style(3, 3); put(disc(-6, 41 * s_, 8.4), 27.4, 33.4, None, 3, 6); put(disc(-6, 41 * s_, 1.5, 12), 33, 36, None, 2, 1.6)
+        paint = style(3, 2); put(disc(-68, 23 * s_, 1.9, 10), 30.5, 36.5, None, 2, 5); put(disc(6.8, 26 * s_, 1.2, 10), 49, 55, None, 2, 5)      # the golden statues
+    paint = style(3, 2); put(disc(7, 0, 1.3, 10), 63.5, 72, None, 2, 7)
 log('houses in parks', int(green_.sum()), 'numbers', len(solid))
 loose = [i for i, r in enumerate(prow) if r['building_id'] not in index and pin[i] and out(pxy[i:i + 1])[0] < 1 and (r['height'] or 0) > 5]; log('buildings made of parts', used, 'of', len(groups), 'parts without a house', len(loose), 'numbers', len(solid))
 inside_0 = lambda X, Z, P: shapely.contains_xy(P, X, Z)
@@ -246,6 +260,22 @@ log('modern buildings in La Défense', int(modern.sum()))
 drape = [i for i in drape if not own[i] and not drop[i]]; own |= np.array([('Pompidou' in n and a > 5000) or any(q in n for q in SELF[:3]) for n, a in zip(names_, area)])      # (the game builds the Centre Pompidou itself)
 with multiprocessing.get_context('fork').Pool(4) as pool: made = pool.map(roofOf, drape, 2)
 log('laser roofs', len(made), 'triangles', sum(m[1] for m in made), sorted([m[1:] for m in made], key=lambda q: -q[0])[:45]); roofs = [m[0] for m in made]; own[drape] = True
+def tidy(d):      # a piece that is hidden in a bigger piece: away. A tower on a roof: it starts at the roof, so no wall is drawn two times
+    L, i = [], 0
+    while i < len(d):
+        at = i; k_, top, base, tip, n = d[i:i + 5]; i += 5; rr = []; w = 3 if k_ & 3 == 1 else 2
+        for _ in range(n): m_ = d[i]; rr.append(np.array(d[i + 1:i + 1 + w * m_]).reshape(-1, w)); i += 1 + w * m_
+        L.append([d[at:i], shapely.make_valid(shapely.Polygon(rr[0][:, :2] * FINE, [q[:, :2] * FINE for q in rr[1:]])), min(q[:, 2].min() for q in rr) if w == 3 else top - tip, top, base, k_ & 3])
+    P = np.array([q[1] for q in L]); T = STRtree(P); A_, B_ = T.query(P, predicate='intersects'); keep = A_ != B_; A_, B_ = A_[keep], B_[keep]; part = shapely.area(shapely.intersection(P[A_], P[B_])) / np.maximum(shapely.area(P[A_]), 0.01); gone_, lift = set(), {}
+    for a, b, c in zip(A_, B_, part):
+        if c < 0.97 or a in gone_ or b in gone_ or L[b][5] > 1: continue
+        if L[a][2:] == L[b][2:] and P[a].area < P[b].area * 0.97: yard = sum(shapely.Polygon(q).area for q_ in shapely.get_parts(P[a]) if q_.geom_type == 'Polygon' for q in q_.interiors); gone_.add(b if P[b].area - P[a].area < yard * 1.25 else a); continue      # the one with the courtyards is the real one
+        if L[a][3] <= L[b][2] and L[a][4] >= L[b][4]: gone_.add(a)
+        elif L[a][5] < 2 and P[a].area > P[b].area * 0.97 and L[a][4] >= L[b][4] and (L[a][3], L[a][2], a) < (L[b][3], L[b][2] + 10, b): gone_.add(a)      # two times the same piece: the highest one stays
+        elif L[b][5] < 2 and L[a][3] > L[b][2] + 5 and L[a][2] >= L[b][2] and L[a][4] < L[b][2] - 10 and L[b][4] <= L[a][4]: lift[a] = max(lift.get(a, 0), L[b][2] - 5)
+    for a, y_ in lift.items(): L[a][0][2] = int(y_)
+    log('pieces', len(L), 'hidden', len(gone_), 'start on a roof', len(lift)); return [v for i, q in enumerate(L) if i not in gone_ for v in q[0]]
+solid = tidy([int(v) for v in solid])
 solidData = b64(np.array(solid, '<i2')); log('exact', len(solidData) // 1024, 'KB', 'roofs', len(json.dumps(roofs)) // 1024, 'KB')
 
 near &= ~drop & ~own; mid_ &= ~drop & ~own; ints = []

@@ -95,7 +95,7 @@ SD.buildMonuments = function ({ map, DATA, numbers, bytes, poly, addSolid, pile,
     }
     for (const r of t.roofs) {
       open(r); const h = look(r.look), W = h.wall === 2 ? STEEL : PLAIN, P = r.P, top = ROOF[h.roof], kind = KIND[h.roof], p = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
-      for (let i = 0; i < r.T.length; i += 3) { const a = p(r.T[i]), b = p(r.T[i + 1]), c = p(r.T[i + 2]), ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, steep = ny / (Math.hypot(nx, ny, nz) || 1) < 0.07; rest.kind(steep ? 2 : kind); rest.tri(a, b, c, steep ? W[0] : top); }
+      for (let i = 0; i < r.T.length; i += 3) { const a = p(r.T[i]), b = p(r.T[i + 1]), c = p(r.T[i + 2]), ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, steep = ny / (Math.hypot(nx, ny, nz) || 1) < (h.roof === 3 ? 0.5 : h.roof === 1 && Math.hypot(r.x - 2250, r.z - 1850) > 450 ? 0.27 : 0.07); rest.kind(steep ? 2 : kind); rest.tri(a, b, c, steep ? W[0] : top); }
       // the walls: the points on one straight wall belong together, so the windows fit
       const next = new Map(); for (let i = 0; i < r.W.length; i += 2) { const l = next.get(r.W[i]); if (l) l.push(r.W[i + 1]); else next.set(r.W[i], [r.W[i + 1]]); }      // (at some corners two walls meet)
       const turn = (a, b, c) => { const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[b * 3], vz = P[c * 3 + 2] - P[b * 3 + 2]; return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); };
