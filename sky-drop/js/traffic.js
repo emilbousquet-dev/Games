@@ -174,7 +174,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     return Math.abs(dx * a.sin + dz * a.cos) > al + bl * k + bw * q + m || Math.abs(dx * a.cos - dz * a.sin) > aw + bl * q + bw * k + m || Math.abs(dx * b.sin + dz * b.cos) > bl + al * k + aw * q + m || Math.abs(dx * b.cos - dz * b.sin) > bw + al * q + aw * k + m;
   };
   const close2 = (a, b, far) => { const dx = a.x - b.x, dz = a.z - b.z, l = (a.L + b.L) / 2 + 1 + far; return dx * dx + dz * dz < l * l && Math.abs(a.y - b.y) < 1.3; };
-  const GAP = 0.22, clash = (c, l, m) => { for (const o of l) if (close2(c, o, 0) && !apart(c, o, m)) return o; return null; };
+  const GAP = 0.5, clash = (c, l, m) => { for (const o of l) if (close2(c, o, 0) && !apart(c, o, m)) return o; return null; };
   // Drive this far (or back), but only if the new spot is free. Gives back the car that is in the way.
   function roll(c, go, near) {
     const d = c.d, was = clash(c, near, GAP * 0.5), far = was ? Math.hypot(was.x - c.x, was.z - c.z) : 0; c.d += go; place(c); const o = clash(c, near, GAP * 0.5);

@@ -370,17 +370,21 @@ SD.World = (function () {
   // the floor under you: the land, a roof, or the water. "fromY" = where your feet were
   function floorAt(x, z, fromY) {
     const f = M.floor(x, z);
-    for (const c of close(x, z)) if (c.y1 > f.y && fromY >= c.y1 - 1.6 && inside(c, x, z, 0)) { f.y = c.y1; f.water = false; }
+    for (const c of close(x, z)) { if (c.y1 <= f.y) continue; if (c.top) { if (inside(c, x, z, 0)) { const y = c.top(x, z); if (y > f.y && fromY >= y - 1.6) { f.y = y; f.water = false; } } continue; } if (fromY >= c.y1 - 1.6 && inside(c, x, z, 0)) { f.y = c.y1; f.water = false; } }
     return f;
   }
   // did you bump into the side of something? gives back which way to push you out
   // is this spot inside a wall? (for the camera: it must never look at the inside of a house)
-  const inWall = (x, y, z, m) => { for (const c of close(x, z)) if (y < c.y1 + m && y > c.y0 - m && inside(c, x, z, m)) return true; return false; };
+  const inWall = (x, y, z, m) => { for (const c of close(x, z)) if (y < c.y1 + m && y > c.y0 - m && inside(c, x, z, m) && (!c.top || y < c.top(x, z) + m)) return true; return false; };
   const bump = (p) => wallAt(p) || (M.bump ? M.bump(p) : null);
   function wallAt(p) {
     for (const c of close(p.x, p.z)) {
       if (p.y >= c.y1 - 1.6 || p.y + 2.4 < c.y0 || !inside(c, p.x, p.z, 0.8)) continue;
       const dx = p.x - c.x, dz = p.z - c.z;
+      if (c.top && inBlock(c, p.x, p.z)) {        // a roof with many heights: is it really higher than you here? Then push to the closest lower spot
+        if (p.y >= c.top(p.x, p.z) - 1.6) continue; let best = null; for (let d = 1; d < 9 && !best; d += 1) for (let a = 0; a < 6.28; a += 0.785) { const x = Math.sin(a), z = Math.cos(a); if (c.top(p.x + x * d, p.z + z * d) - 1.6 <= p.y) { best = { x, z, push: d }; break; } }
+        if (best) return best;
+      }
       if (c.kind === 'cyl') { const l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l, push: c.r + 0.85 - l }; }
       if (c.kind === 'poly') { const w = blockWall(c, p.x, p.z); return { x: w.x, z: w.z, push: inBlock(c, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d) }; }
       const ox = c.w + 0.85 - Math.abs(dx), oz = c.d + 0.85 - Math.abs(dz);

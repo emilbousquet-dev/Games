@@ -30,7 +30,7 @@ def shapes(text, unit, head):
         for _ in range(n): k = d[i]; rings.append(np.array(d[i + 1:i + 1 + 2 * k]).reshape(-1, 2) * unit); i += 1 + 2 * k
         out.append(shapely.Polygon(rings[0], rings[1:]))
     return shapely.make_valid(np.array(out))
-walls = np.concatenate([shapes(M['near'], 0.1, 1), shapes(M['far'], M['unit'], 1)]); wallTree = STRtree(walls)
+exec(open(__file__.replace('make-streets', 'walls')).read()); walls = np.concatenate([shapes(M['near'], 0.1, 1), shapes(M['mid'], M['fine'], 1), shapes(M['far'], M['unit'], 1), famous(M)]); wallTree = STRtree(walls)
 decks = shapes(M['bridges'], M['unit'], 0); deckAll = shapely.union_all(decks); shapely.prepare(deckAll)
 def toWall(p, most=30):    # meters from every point to the closest wall
     d = np.full(len(p), float(most)); i, dist = wallTree.query_nearest(shapely.points(p), max_distance=most, return_distance=True, all_matches=False); d[i[0]] = dist; return d
@@ -129,7 +129,7 @@ xz = np.clip((T[:, :2] - tile * TILE) / TILE * 65535, 0, 65535); ang = np.round(
 rec = np.column_stack([xz, ang * 256 + T[:, 3].astype(int) * 32 + np.clip(np.round(T[:, 4] - 1), 0, 31)]).astype('<u2'); heads = np.column_stack([heads, np.diff([*first, len(T)])]).ravel().tolist(); log('things', len(T), len(b64(rec)) // 1024, 'KB')
 
 # ---------- trees that stand on a road have to go ----------
-spots = np.frombuffer(base64.b64decode(M['trees']), 'u1').reshape(-1, 2) * 2.0 + 1; h = np.array(M['treeHeads']).reshape(-1, 3); pos = spots + np.repeat(h[:, :2], h[:, 2], axis=0) * M['treeTile']
+spots = np.frombuffer(base64.b64decode(M['trees']), 'u1').reshape(-1, 3)[:, :2] * 2.0 + 1; h = np.array(M['treeHeads']).reshape(-1, 3); pos = spots + np.repeat(h[:, :2], h[:, 2], axis=0) * M['treeTile']
 i, dist = roadTree.query_nearest(shapely.points(pos), max_distance=8, return_distance=True, all_matches=False); badTree = np.sort(i[0][dist < rw[i[1]] / 2 + 0.4]); log('trees on a road', len(badTree), 'of', len(pos))
 # ---------- the railings of the bridges: everywhere, except where a street goes onto the bridge ----------
 rails = []; allTree = STRtree(line)

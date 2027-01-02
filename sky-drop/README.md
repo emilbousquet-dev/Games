@@ -3,6 +3,13 @@
 A **3D open world skydiving game** that runs in your web browser.
 Jump out of a plane, **dive through the rings** as fast as you can, open your **parachute** and land on the **target**.
 
+> **New in 0.10: a much better PARIS!** 🇫🇷 An airplane measured the real city with a laser, and now we use that:
+> - Grass only grows where it really grows. No more random grass on the streets!
+> - Every house has its real height, and 245,000 trees stand in their real places with their real size.
+> - The famous buildings have their real shapes: the Louvre (it stands straight now!), Sacré-Cœur, the Opéra, the Grand Palais, the Panthéon, Les Invalides, more than 100 churches...
+> - New: the Centre Pompidou with its colored pipes, the obelisk, the columns of Bastille and Vendôme, and the Grande Arche with a hole you can fly through.
+> - Cars never touch each other any more.
+
 > **Test version 0.9: LONDON!** 🇬🇧 The real city of London, with the Gherkin, Tower Bridge, Big Ben and the London Eye. This is the first version: real shapes, but simple colors.
 > And in Paris the cars behind you don't fall asleep any more: when the first car of a line goes, the others follow.
 > The version with the simple low poly graphics is saved in `sky-drop-low-poly`.
@@ -100,6 +107,8 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/world.js` | the island, the town, the rings and the targets |
 | `js/paris.js` | Paris: streets, houses, bridges, boats, trees and the shape of the tower |
 | `js/paris-map.js` | the real map of Paris, as numbers |
+| `js/monuments.js` | builds the famous buildings of Paris with their real roofs, the Centre Pompidou and the columns |
+| `js/ground-map.js` | small pictures that say where the real grass is |
 | `js/london.js` | London: houses, bridges, the Gherkin and the London Eye |
 | `js/london-map.js` | the real map of London, as numbers, and the models of Big Ben, Tower Bridge, St Paul's and the White Tower |
 | `js/street-map.js` | the real streets of Paris, as numbers: roads, crossings, lamps, benches |
@@ -113,6 +122,7 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 | `js/game.js` | keys, camera, points and the main loop |
 | `tools/get-photos.py`, `tools/make-photos.py`, `tools/make-wall.html` | the programs that made the photos (you don't need them to play) |
 | `tools/make-clouds.py`, `tools/make-people.js`, `tools/make-people.py`, `tools/make-you.py` | the programs that made the cloud pictures and the people (you don't need them to play) |
+| `tools/get-ground.py`, `tools/make-ground.py`, `tools/walls.py` | the programs for the laser heights and the grass (you don't need them to play) |
 | `tools/make-paris.py`, `tools/make-streets.py`, `tools/clean-trees.py`, `tools/make-london.py` | the programs that made the map files (you don't need them to play) |
 
 ## Thank you to
@@ -120,6 +130,7 @@ Try `dive: { down: 200, forward: 14 }` and see what happens!
 - **Maps of Paris and London**: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Overture Maps Foundation](https://overturemaps.org).
   `js/paris-map.js`, `js/street-map.js` and the map in `js/london-map.js` are under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/).
 - **Photos of Paris from the air**: BD ORTHO 2021, © [IGN](https://geoservices.ign.fr/bdortho), French Open Licence ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)). We changed the colors and cut them in pieces.
+- **Heights of houses, roofs and trees**: [LiDAR HD](https://geoservices.ign.fr/lidarhd), and **where the grass is**: [CoSIA](https://geoservices.ign.fr/cosia), both © IGN, French Open Licence (Licence Ouverte 2.0). We turned them into numbers for `js/paris-map.js` and `js/ground-map.js`.
 - **Grass, gravel and asphalt**: [Poly Haven](https://polyhaven.com), CC0 (free for everyone).
 - **Eiffel Tower, Arc de Triomphe, Notre-Dame, Big Ben, Tower Bridge, St Paul's and White Tower models**: © 2026 [EveryLandmark contributors](https://github.com/AlbertAZ1992/every-landmark), MIT License (the full text is in `js/landmarks.js` and `js/london-map.js`).
 - **The people**: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft, MIT License (the full text is in `js/people/LICENSE.txt`). We painted the jumpsuit and changed the colors of some clothes.

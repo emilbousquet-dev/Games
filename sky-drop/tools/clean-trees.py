@@ -22,12 +22,12 @@ def shapes(text, unit, first):
         for _ in range(n): k = d[i]; rings.append(np.array(d[i + 1:i + 1 + 2 * k]).reshape(-1, 2) * unit); i += 1 + 2 * k
         out.append(shapely.Polygon(rings[0], rings[1:]))
     return shapely.make_valid(np.array(out))
-walls = STRtree(np.concatenate([shapes(M['near'], 0.1, 1), shapes(M['far'], M['unit'], 1)]))
+exec(open(__file__.replace('clean-trees', 'walls')).read()); walls = STRtree(np.concatenate([shapes(M['near'], 0.1, 1), shapes(M['mid'], M['fine'], 1), shapes(M['far'], M['unit'], 1), famous(M)]))
 parks = STRtree(np.concatenate([shapes(M[k], M['unit'], 0) for k in ('park', 'wood', 'lawn')]))
 d = raw(S['roads'], '<i2').tolist(); i = 0; line, wide, kind = [], [], []
 while i < len(d): n = d[i + 2]; line.append(shapely.LineString(np.array(d[i + 3:i + 3 + 2 * n]).reshape(-1, 2) * S['unit'])); wide.append(d[i + 1] / 10); kind.append(d[i] & 7); i += 3 + 2 * n
 line, wide, kind = np.array(line), np.array(wide), np.array(kind)
-spot = raw(M['trees'], 'u1').reshape(-1, 2) * 2.0 + 1; h = np.array(M['treeHeads']).reshape(-1, 3); pos = spot + np.repeat(h[:, :2], h[:, 2], axis=0) * M['treeTile']; pt = shapely.points(pos); N = len(pos)
+spot = raw(M['trees'], 'u1').reshape(-1, 3)[:, :2] * 2.0 + 1; h = np.array(M['treeHeads']).reshape(-1, 3); pos = spot + np.repeat(h[:, :2], h[:, 2], axis=0) * M['treeTile']; pt = shapely.points(pos); N = len(pos)
 bad = np.zeros(N, bool); say = lambda what, b: (print(f'{what}: {(b & ~bad).sum()}'), bad.__ior__(b))
 b = np.zeros(N, bool); b[walls.query(pt, predicate='intersects')[0]] = True; say('in a house', b)
 def near(tree, most): i, far = tree.query_nearest(pt, max_distance=most, return_distance=True, all_matches=False); o = np.full(N, 99.0); w = np.zeros(N, int); o[i[0]] = far; w[i[0]] = i[1]; return o, w

@@ -109,6 +109,9 @@ SD.HD = (function () {
   }
   // real grass (red), sand (green) and stone (blue) from very close by, for the ground of Paris and of the island
   let detail_; const detail = () => { if (!detail_) { detail_ = { value: blank(128, 128, 128) }; get('detail', 'js/photos/detail.js', (im) => { if (im) detail_.value = texture(im, false, 8); }); } return detail_; };
-  const api = { detail, SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null, cloudy: { value: 0 } };      // cloudy = are you in the shadow of a cloud? (0 to 1)
+  // where the real grass is: a small picture for every square kilometer, all in one file (js/ground-map.js)
+  let groundData = null, groundAsk = []; const ground = (d) => { groundData = d; const l = groundAsk; groundAsk = []; for (const f of l) f(); };
+  function groundPic(id, f) { const go = () => { const t = groundData && groundData[id]; if (!t) return f(null); const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); createImageBitmap(new Blob([a], { type: 'image/webp' }), { imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).then(f, () => f(null)); }; if (groundData !== null) return go(); groundAsk.push(go); if (groundAsk.length > 1) return; const s = document.createElement('script'); s.src = 'js/ground-map.js'; s.onload = () => s.remove(); s.onerror = () => { s.remove(); ground(false); }; document.head.append(s); }
+  const api = { ground, groundPic, detail, SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null, cloudy: { value: 0 } };      // cloudy = are you in the shadow of a cloud? (0 to 1)
   return api;
 })();

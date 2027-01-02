@@ -155,7 +155,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
   const inRings = (rings, x, z) => { let yes = false; for (const g of rings) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > z) !== (g[j + 1] > z) && x < (g[j] - g[i]) * (z - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) yes = !yes; return yes; };
   function chimneys(t) {
     const l = list(); wallsOf(t, (r, h) => {
-      if (h < 11.5 || h > 40 || SD.famous(r[0])) return; let last = null;
+      if (h < 11.5 || h > 40) return; let last = null;
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         const ax = g[q], az = g[q + 1], bx = g[(q + 2) % g.length], bz = g[(q + 3) % g.length], len = Math.hypot(bx - ax, bz - az); if (len < 11) continue; const dx = (bx - ax) / len, dz = (bz - az) / len, n = Math.floor(len / 13);
         for (let i = 0; i < n; i++) { const s = (i + 0.5 + (hash(ax + i, az) - 0.5) * 0.5) * len / n, x = ax + dx * s, z = az + dz * s, back = 3.6 + hash(az, i) * 2.5; const ok = (o) => inRings(r, x - dz * o, z + dx * o); if (!ok(back - 2.4) || !ok(back + 2.6)) continue; const X = x - dz * back, Z = z + dx * back; if (last && Math.hypot(X - last[0], Z - last[1]) < 7) continue; last = [X, Z]; push(l, X, h, Z, Math.atan2(dz, -dx), 0.92 + hash(X, Z) * 0.35); }
