@@ -2,7 +2,9 @@
 
 You only need this to make the photos again. To play, you don't need it!
 
-    python make-photos.py <folder with map tiles named zoom_x_y.jpg> <where to put the .js files> [piece names]
+    python make-photos.py <folder with map tiles named zoom_x_y.jpg> <where to put the .js files> [piece names] [plants=<folder "one" from get-ground.py>]
+
+With plants=... the big picture "city" gets green lawns. (In the photo they are brown, because it was a dry summer.)
 
 Photos: BD ORTHO 2021, (c) IGN, French Open Licence 2.0 (Etalab). From https://data.geopf.fr (WMTS, layer ORTHOIMAGERY.ORTHOPHOTOS2021)
 Needs: pip install pillow numpy
@@ -10,7 +12,7 @@ Needs: pip install pillow numpy
 import base64, io, math, multiprocessing, os, sys
 import numpy as np
 from PIL import Image, ImageFilter
-TILES, OUT = sys.argv[1:3]
+PLANTS = next((a[7:] for a in sys.argv if a.startswith('plants=')), None); sys.argv = [a for a in sys.argv if not a.startswith('plants=')]; TILES, OUT = sys.argv[1:3]
 LON, LAT, K = 2.2945, 48.8584, math.sqrt(0.5)
 KX, KY = 111320 * math.cos(math.radians(LAT)), 110574
 WEST, EAST, SOUTH, NORTH = -10000, 15500, -10200, 10200
@@ -36,9 +38,19 @@ def grade(a):            # the photo is a bit dark and blue: make it a warm summ
 def save(name, a, q, sharp=60):
     im = Image.fromarray(a).filter(ImageFilter.UnsharpMask(1.2, sharp, 2)); b = io.BytesIO(); im.save(b, 'WEBP', quality=q, method=5)
     open(f'{OUT}/{name}.js', 'w').write(f"SD.HD.photo('{name}','{base64.b64encode(b.getvalue()).decode()}');\n"); return len(b.getvalue())
+def green(a, E, N):      # lawns: green instead of brown
+    u, v = (E + 5600).astype(int), (6000 - N).astype(int); ok = (u >= 2) & (v >= 2) & (u < 15998) & (v < 11998); k = np.zeros(E.shape, 'f4')
+    for i in range(8):
+        for j in range(6):
+            m = ok & (u // 2000 == i) & (v // 2000 == j)
+            if not m.any(): continue
+            c = np.load(f'{PLANTS}/cosia_{i}_{j}.npy', mmap_mode='r'); y, x = v[m] - j * 2000, u[m] - i * 2000; w = 0
+            for dy, dx in ((0, 0), (-2, 0), (2, 0), (0, -2), (0, 2)): q = np.asarray(c[np.clip(y + dy, 0, 1999), np.clip(x + dx, 0, 1999)]).astype('i4'); w = w + (np.abs(q - (140, 215, 106)).sum(-1) < 40)
+            k[m] = w / 5
+    b = (a / 255.0) ** 2.2; l = b.mean(-1, keepdims=True); g = np.array([0.86, 1.20, 0.44]) * (l * 0.45 + 0.125 * 0.55); k = k[..., None] * 0.8; return (np.clip(b * (1 - k) + g * k, 0, 1) ** (1 / 2.2) * 255).astype('u1')
 def city(_):             # one picture of everything, for far away
     W, H = 5100, 4080; e = WEST + (np.arange(W) + 0.5) * (EAST - WEST) / W; out = []
-    for r in range(0, H, 510): n = NORTH - (np.arange(r, min(H, r + 510)) + 0.5) * (NORTH - SOUTH) / H; E, N = np.meshgrid(e, n); out.append(grade(sample(E, N, 15)))
+    for r in range(0, H, 510): n = NORTH - (np.arange(r, min(H, r + 510)) + 0.5) * (NORTH - SOUTH) / H; E, N = np.meshgrid(e, n); a = grade(sample(E, N, 15)); out.append(green(a, E, N) if PLANTS else a)
     return 'city', save('city', np.concatenate(out), 62, 40)
 def piece(job):          # 1 km x 1 km, in the direction of the game (turned 45 degrees)
     i, j, size, z = job; t = (np.arange(size) + 0.5) / size * 1000; X, Z = np.meshgrid(i * 1000 + t, j * 1000 + t); a = sample((X + Z) * K, (X - Z) * K, z); a = grade(a)

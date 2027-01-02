@@ -38,7 +38,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
         const v = rings.map((r) => { const o = []; for (let q = 0; q < r.length; q += 2) o.push(new THREE.Vector2(r[q], r[q + 1])); return o; }), all = v.flat(); all.forEach((p, i) => { p.h = typeof y === 'number' ? y : y[i]; });
         for (const [a, b, e] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const A = all[a], B = all[b], E = all[e]; if (!A || !B || !E) continue; const up = (B.x - A.x) * (E.y - A.y) - (B.y - A.y) * (E.x - A.x) < 0; this.tri(...(up !== !!down ? [A, B, E] : [A, E, B]).map((p) => [p.x, p.h, p.y]), k); }
       },
-      house(h, n) { tall = Math.round(h * 100); id = n < 0 ? 999 - n : n % 997; },
+      house(h, n) { tall = Math.round(h * 100); id = n < 0 ? 999 - n : n > 499 && n < 600 ? n : n % 499; },
       wall(ax, az, bx, bz, y0, y1, low, high) {
         let nx = bz - az, nz = ax - bx; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; len = Math.min(65535, l * 20);
         put(ax, y0, az, low, nx, 0, nz, 0); put(ax, y1, az, high, nx, 0, nz, 0); put(bx, y1, bz, high, nx, 0, nz, l); put(ax, y0, az, low, nx, 0, nz, 0); put(bx, y1, bz, high, nx, 0, nz, l); put(bx, y0, bz, low, nx, 0, nz, l);
@@ -82,8 +82,10 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       Object.assign(s.uniforms, photos, own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; uniform sampler2D detail; ${PHOTO}`).replace('#include <color_fragment>', `
         vec3 pic = photoAt(vSpot.xz); float away = length(cameraPosition - vSpot), close_ = 1.0 - smoothstep(25.0, 150.0, away);
+        // Far outside the city the photo is not sharp: make the dark spots lighter
+        { float l_ = dot(pic, vec3(0.333)), leafy = smoothstep(0.0, 0.07, (pic.g - max(pic.r, pic.b)) / (l_ + 0.05)), m_ = (1.0 - piece.z) * (1.0 - smoothstep(700.0, 2600.0, away)) * (1.0 - smoothstep(0.12, 0.34, l_)); pic = mix(pic, mix(vec3(0.27, 0.255, 0.225), vec3(0.15, 0.21, 0.075), leafy) * (0.72 + l_ * 1.9), m_ * 0.9); }
         // Shadows in the photo are blue and dark. Our sun makes its own shadows, so these get lighter
-        { float l_ = dot(pic, vec3(0.333)), dim = smoothstep(0.10, 0.30, (pic.b - pic.r) / (l_ + 0.02)) * (1.0 - smoothstep(0.10, 0.26, l_)) * piece.z; pic = mix(pic, vec3(1.10, 1.0, 0.86) * (0.05 + l_ * 1.9), dim * 0.85); }
+        { float l_ = dot(pic, vec3(0.333)), dim = smoothstep(0.10, 0.30, (pic.b - pic.r) / (l_ + 0.02)) * (1.0 - smoothstep(0.10, 0.26, l_)) * piece.z; pic = mix(pic, vec3(1.10, 1.0, 0.86) * (0.11 + l_ * 2.3), dim * 0.85); }
         // The photo was taken from above, so there are treetops and roofs in it where the ground should be. We paint stone or sand there, because the real trees and houses stand on top of it.
         vec3 zone = texture2D(greenMap, (vSpot.xz - piece.xy) / 1000.0).rgb * piece.z; float l0 = dot(pic, vec3(0.333)), leafy = smoothstep(0.0, 0.05, (pic.g - max(pic.r, pic.b)) / (l0 + 0.05)), leaf = max(0.86 * (1.0 - smoothstep(140.0, 420.0, away)), leafy * (1.0 - smoothstep(900.0, 2000.0, away))) * zone.g * (1.0 - zone.r);
         pic = mix(pic, mix(vec3(1.07, 1.0, 0.90) * mix(l0, 0.20, 0.74), vec3(1.20, 1.0, 0.74) * mix(l0, 0.27, 0.74), zone.b), leaf); pic = mow(pic, lawnAt(vSpot.xz));
@@ -206,7 +208,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       vec2 ux = vec2(dFdx(u), dFdx(y)), uy = vec2(dFdy(u), dFdy(y)); float pick = h21(vec2(seed, 3.7)), pick2 = h21(vec2(seed, 9.1));
       if (N0.y < 0.5) {
         vec3 T = vec3(N0.z, 0.0, -N0.x);
-        if (H > 90.0 || (H > 45.0 && pick < 0.5)) {                       // skyscrapers: glass
+        if (seed < 999.5 && (H > 90.0 || seed > 499.5 || (H > 45.0 && pick < 0.5))) {                       // skyscrapers: glass
           vec2 g = vec2(u / 1.5, y / 3.5), w = fwidth(g) + 0.001, f = abs(fract(g) - 0.5); vec2 id = floor(g); float fade = clamp(1.0 - max(w.x, w.y) * 1.2, 0.0, 1.0);
           float line = max(smoothstep(0.45 - w.x, 0.45 + w.x, f.x), smoothstep(0.36 - w.y, 0.36 + w.y, f.y)); line = mix(0.3, line, fade);
           vec3 tint = mix(vec3(0.05, 0.09, 0.12), vec3(0.12, 0.12, 0.11), pick2); diffuseColor.rgb = mix(tint * (0.7 + 0.8 * h21(id + seed) * fade), mix(vec3(0.42, 0.45, 0.47), vec3(0.62, 0.6, 0.56), pick2), line);
@@ -266,7 +268,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   function makeMesh(t) {
     const pl = pile();
     shapesOf(t, (r, h, close, n) => {
-      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), n * 7 + Math.abs(Math.round(r[0][0])));
+      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), (n * 7 + Math.abs(Math.round(r[0][0]))) % 499);
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         pl.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, h, low, high);
       }

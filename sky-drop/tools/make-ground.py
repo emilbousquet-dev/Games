@@ -34,11 +34,16 @@ def lawns():      # the lawns on the real map, painted on the same grid
         d.polygon(a, fill=1); n += 1
         for h in g.interiors: d.polygon(f(h), fill=0)
     log('lawns', n); return np.asarray(im).astype(bool)
+def graves():     # under the trees of a cemetery there is grass between the stones
+    t = pq.read_table(f'{MAPS}/land_use.parquet', columns=['geometry', 'class'], filters=[('class', 'in', ['cemetery', 'grave_yard'])]); im = Image.new('L', (nx * P, ny * P)); d = ImageDraw.Draw(im)
+    for g in shapely.get_parts(shapely.from_wkb(np.array(t['geometry'].to_pylist(), dtype=object))):
+        if g.geom_type == 'Polygon': d.polygon([((x - LON) * KX - WEST, NORTH - (y - LAT) * KY) for x, y in np.array(g.exterior.coords)[:, :2]], fill=1)
+    return np.asarray(im).astype(bool)
 if __name__ == '__main__':
     C = np.zeros((ny * P, nx * P), 'u1')
     with multiprocessing.Pool(4) as pool:
         for (i, j), a in pool.imap_unordered(one, [(i, j) for i in range(nx) for j in range(ny)]): C[j * P:(j + 1) * P, i * P:(i + 1) * P] = a
-    log('plant map', C.shape, np.bincount(C.ravel()) / C.size); L = lawns()
+    log('plant map', C.shape, np.bincount(C.ravel()) / C.size); L = lawns(); C4 = graves(); L |= C4 & (C == 4)
     names = sorted(re.findall(r'(g-?\d+_-?\d+)\.js', ' '.join(os.listdir(f'{OUT}/photos')))); M = 24; t = np.arange(-M, 1000 + M) + 0.5; total = 0
     def piece(name):      # one square kilometer, in the direction of the game (turned 45 degrees)
         i, j = map(int, name[1:].split('_')); X, Z = np.meshgrid(i * 1000 + t, j * 1000 + t); u, v = np.clip(((X + Z) * K - WEST).astype(int), 0, C.shape[1] - 1), np.clip((NORTH - (X - Z) * K).astype(int), 0, C.shape[0] - 1); c, l = C[v, u], L[v, u]

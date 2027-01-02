@@ -9,7 +9,7 @@ SD.buildMonuments = function ({ map, DATA, numbers, bytes, poly, addSolid, pile,
   const HD = SD.HD, TILE = 1000, FINE = DATA.fine, exact = numbers(DATA.exact), tiles = new Map();
   // the colors of the roofs: zinc, slate, gold, old copper, white stone, lead, orange tiles, glass, stone
   const ROOF = ['#9aa6ae', '#5d6873', '#dca63a', '#7fae9a', '#f3eee2', '#8f9aa2', '#b9735a', '#a9c3c4', '#d3c6a8'].map((h) => rgb(h)), KIND = [0, 0, 1, 0, 2, 0, 2, 3, 2];      // kind: 0 = metal plates, 1 = gold, 2 = stone, 3 = glass
-  const PLAIN = [rgb('#dccdaa'), rgb('#dccdaa', 0.8)], WHITE = [rgb('#f4efe4'), rgb('#f4efe4', 0.85)];
+  const PLAIN = [rgb('#dccdaa'), rgb('#dccdaa', 0.8)], WHITE = [rgb('#f4efe4'), rgb('#f4efe4', 0.85)], STEEL = [rgb('#8d979c'), rgb('#8d979c', 0.85)];
   const tileAt = (x, z) => { const a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; let t = tiles.get(id); if (!t) tiles.set(id, t = { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], roofs: [], solid: false, meshes: null }); return t; };
   for (let i = 0; i < exact.length;) { const at = i, size = (exact[i] & 3) === 1 ? 3 : 2; tileAt(exact[i + 6] * FINE, exact[i + 7] * FINE).list.push(at); let n = exact[i + 4]; i += 5; while (n--) i += exact[i] * size + 1; }
   for (const r of DATA.roofs) tileAt(r.x, r.z).roofs.push(r);
@@ -67,16 +67,20 @@ SD.buildMonuments = function ({ map, DATA, numbers, bytes, poly, addSolid, pile,
     for (const at of t.list) {
       const h = piece(at), r = h.rings[0]; if (keepFree(r)) continue; const m = middle(r), give = (k, y0, y1) => addSolid(map, poly(k === 1 ? r : shrink(r, m, k), y0, y1, k === 1 ? h.rings.slice(1) : [])), y0 = h.y0 > 2 ? h.y0 : -1;
       if (h.kind > 1 && h.tip > 3) { if (h.y1 - h.tip > y0 + 0.5) give(1, y0, h.y1 - h.tip + 0.5); for (const f of [0.25, 0.5, 0.75, 0.95]) give(h.kind === 2 ? Math.max(0.05, 1 - f + 0.1) : Math.sqrt(1 - f * f), h.y1 - h.tip - 0.5, h.y1 - h.tip * (1 - f)); }
-      else if (h.kind === 1) give(1, y0, h.ys.reduce((a, b) => a + b, 0) / h.ys.length); else give(1, y0, h.y1 - h.tip / 2);
+      else if (h.kind === 1) {      // slanted: the floor is as slanted as the roof
+        const p = h.rings.flat(), y = h.ys; let best = 0, B = 0, C = 0; for (let i = 1; i < y.length; i++) for (let j = i + 1; j < y.length; j++) { const d = Math.abs((p[i * 2] - p[0]) * (p[j * 2 + 1] - p[1]) - (p[i * 2 + 1] - p[1]) * (p[j * 2] - p[0])); if (d > best) { best = d; B = i; C = j; } }
+        const c = poly(r, y0, Math.max(...y), h.rings.slice(1)), ux = p[B * 2] - p[0], uz = p[B * 2 + 1] - p[1], vx = p[C * 2] - p[0], vz = p[C * 2 + 1] - p[1], D = ux * vz - uz * vx, low = Math.min(...y), top = c.y1;
+        if (best > 0.5) c.top = (x, z) => { const a = ((x - p[0]) * vz - (z - p[1]) * vx) / D, b = (ux * (z - p[1]) - uz * (x - p[0])) / D; return Math.max(low, Math.min(top, y[0] + (y[B] - y[0]) * a + (y[C] - y[0]) * b)); }; addSolid(map, c);
+      } else give(1, y0, h.y1 - h.tip / 2);
     }
     for (const r of t.roofs) { const f = field(r); for (const s of r.shapes) { const c = poly(s[0], -1, 0, s.slice(1)); let top = 0; for (let i = 1; i < r.P.length; i += 3) top = Math.max(top, r.P[i]); c.y1 = top; c.top = f; addSolid(map, c); } }
   };
   function makeMesh(t, uni) {
     const walls = pile(), rest = pile(), side = (h, r, y0, ys) => {
-      const windows = h.wall === 0 || h.wall === 1 || h.wall === 2, white = h.roof === 4, k = white ? WHITE : PLAIN;
+      const windows = h.wall !== 3, white = h.roof === 4, k = white ? WHITE : h.wall === 2 ? STEEL : PLAIN;
       for (let q = 0, n = r.length; q < n; q += 2) {
         const o = (q + 2) % n, a = typeof ys === 'number' ? ys : ys[q / 2], b = typeof ys === 'number' ? ys : ys[o / 2], l = Math.hypot(r[o] - r[q], r[o + 1] - r[q + 1]), high = Math.min(a, b) - y0;
-        if (windows && h.wall !== 3 && high > 5 && l > 2.8 && y0 < 40) { walls.house(Math.max(1, realOf(Math.min(a, b))), h.wall === 1 ? (white ? -2 : -1) : h.n); walls.wall2(r[q], r[q + 1], r[o], r[o + 1], y0, a, b); } else { rest.kind(2); rest.wall2(r[q], r[q + 1], r[o], r[o + 1], y0, a, b, k[1], k[0]); }
+        if (windows && h.wall !== 3 && high > 5 && l > 2.8 && y0 < 40) { walls.house(Math.max(1, realOf(Math.min(a, b))), h.wall === 1 ? (white ? -2 : -1) : h.wall === 2 ? 500 + h.n : h.n); walls.wall2(r[q], r[q + 1], r[o], r[o + 1], y0, a, b); } else { rest.kind(2); rest.wall2(r[q], r[q + 1], r[o], r[o + 1], y0, a, b, k[1], k[0]); }
       }
     };
     for (const at of t.list) {
@@ -89,19 +93,19 @@ SD.buildMonuments = function ({ map, DATA, numbers, bytes, poly, addSolid, pile,
       if (h.y0 > 2) { rest.kind(2); rest.roof(h.rings, h.y0, PLAIN[1], true); }
     }
     for (const r of t.roofs) {
-      open(r); const h = look(r.look), P = r.P, top = ROOF[h.roof], kind = KIND[h.roof], p = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
-      for (let i = 0; i < r.T.length; i += 3) { const a = p(r.T[i]), b = p(r.T[i + 1]), c = p(r.T[i + 2]), ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, steep = ny / (Math.hypot(nx, ny, nz) || 1) < 0.07; rest.kind(steep ? 2 : kind); rest.tri(a, b, c, steep ? PLAIN[0] : top); }
+      open(r); const h = look(r.look), W = h.wall === 2 ? STEEL : PLAIN, P = r.P, top = ROOF[h.roof], kind = KIND[h.roof], p = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+      for (let i = 0; i < r.T.length; i += 3) { const a = p(r.T[i]), b = p(r.T[i + 1]), c = p(r.T[i + 2]), ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, steep = ny / (Math.hypot(nx, ny, nz) || 1) < 0.07; rest.kind(steep ? 2 : kind); rest.tri(a, b, c, steep ? W[0] : top); }
       // the walls: the points on one straight wall belong together, so the windows fit
-      const next = new Map(); for (let i = 0; i < r.W.length; i += 2) next.set(r.W[i], r.W[i + 1]);
-      const used = new Set(), turn = (a, b, c) => { const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[b * 3], vz = P[c * 3 + 2] - P[b * 3 + 2]; return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); };
+      const next = new Map(); for (let i = 0; i < r.W.length; i += 2) { const l = next.get(r.W[i]); if (l) l.push(r.W[i + 1]); else next.set(r.W[i], [r.W[i + 1]]); }      // (at some corners two walls meet)
+      const turn = (a, b, c) => { const ux = P[b * 3] - P[a * 3], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[b * 3], vz = P[c * 3 + 2] - P[b * 3 + 2]; return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)); };
       const jump = (a, b, run) => { const d = Math.abs(P[a * 3 + 1] - P[b * 3 + 1]) > 0.7; if (run.length === 2 && Math.abs(P[run[0] * 3 + 1] - P[run[1] * 3 + 1]) > 0.7) return true; return d; };      // the wall gets higher or lower here
       for (const s of next.keys()) {
-        if (used.has(s)) continue; const loop = [s]; used.add(s); let q = next.get(s), n = 0; while (q !== undefined && !used.has(q) && n++ < 9000) { loop.push(q); used.add(q); q = next.get(q); }
+        while (next.get(s).length) { const loop = [s]; let q = next.get(s).pop(); while (q !== s) { loop.push(q); const l = next.get(q); if (!l || !l.length) break; q = l.pop(); }
         const m = loop.length; if (m < 3) continue; let first = loop.findIndex((v, i) => turn(loop[(i + m - 1) % m], v, loop[(i + 1) % m]) > 0.12); if (first < 0) first = 0;
         for (let i = 0; i < m;) { const run = [loop[(first + i) % m]]; do { i++; run.push(loop[(first + i) % m]); } while (i < m && turn(run[run.length - 2], run[run.length - 1], loop[(first + i + 1) % m]) < 0.12 && !jump(run[run.length - 1], loop[(first + i + 1) % m], run));
           let low = 1e9, l = 0; for (let k = 0; k < run.length; k++) { low = Math.min(low, P[run[k] * 3 + 1]); if (k) l += Math.hypot(P[run[k] * 3] - P[run[k - 1] * 3], P[run[k] * 3 + 2] - P[run[k - 1] * 3 + 2]); }
-          const A = run[0] * 3, E = run[run.length - 1] * 3; if (low > 5 && l > 2.8) { walls.house(realOf(low), h.wall === 1 ? -1 : h.wall === 2 ? h.n : h.n); walls.wall2(P[E], P[E + 2], P[A], P[A + 2], 0, low, low); rest.kind(2); for (let k = 1; k < run.length; k++) { const a = run[k - 1] * 3, b = run[k] * 3; if (P[a + 1] - low > 0.1 || P[b + 1] - low > 0.1) rest.wall2(P[b], P[b + 2], P[a], P[a + 2], low, P[b + 1], P[a + 1], PLAIN[1], PLAIN[0]); } }
-          else { rest.kind(2); for (let k = 1; k < run.length; k++) { const a = run[k - 1] * 3, b = run[k] * 3; rest.wall2(P[b], P[b + 2], P[a], P[a + 2], 0, P[b + 1], P[a + 1], PLAIN[1], PLAIN[0]); } } }
+          const A = run[0] * 3, E = run[run.length - 1] * 3; if (low > 5 && l > 2.8) { walls.house(realOf(low), h.wall === 1 ? -1 : h.wall === 2 ? 500 + h.n : h.n); walls.wall2(P[E], P[E + 2], P[A], P[A + 2], 0, low, low); rest.kind(2); for (let k = 1; k < run.length; k++) { const a = run[k - 1] * 3, b = run[k] * 3; if (P[a + 1] - low > 0.1 || P[b + 1] - low > 0.1) rest.wall2(P[b], P[b + 2], P[a], P[a + 2], low, P[b + 1], P[a + 1], W[1], W[0]); } }
+          else { rest.kind(2); for (let k = 1; k < run.length; k++) { const a = run[k - 1] * 3, b = run[k] * 3; rest.wall2(P[b], P[b + 2], P[a], P[a + 2], 0, P[b + 1], P[a + 1], W[1], W[0]); } } } }
       }
     }
     if (t.pompidou) pompidou(rest); for (const c of t.columns || []) column(rest, c);
@@ -120,7 +124,7 @@ SD.buildMonuments = function ({ map, DATA, numbers, bytes, poly, addSolid, pile,
       else if (kind < 1.5) { float rib = smoothstep(0.40, 0.5, abs(fract(along / 3.4) - 0.5)); diffuseColor.rgb *= (0.84 + 0.3 * cloud) * (1.0 - 0.15 * rib); shiny = 0.5; }
       else if (kind < 2.5) { vec2 q = abs(n.y) > 0.7 ? vO.xz : vec2(along, vO.y), g = vec2(q.x / 1.25 + 0.5 * floor(q.y / 0.55), q.y / 0.55), w = fwidth(g) + 0.01, f = abs(fract(g) - 0.5); float seen = clamp(1.0 - max(w.x, w.y) * 1.4, 0.0, 1.0), joint = max(smoothstep(0.485 - w.x, 0.5, f.x), smoothstep(0.47 - w.y, 0.5, f.y)) * seen, rain = vnoise(vec2(q.x * 0.9, vO.y * 0.055)); diffuseColor.rgb *= (0.76 + 0.34 * (vnoise(q * 0.45) * 0.6 + vnoise(q * 2.7) * 0.4)) * mix(1.0, 0.9 + 0.2 * h21(floor(g)), seen) * (1.0 - 0.3 * joint) * (1.0 - 0.28 * smoothstep(0.5, 0.85, rain) * step(abs(n.y), 0.7)); }
       else if (kind > 3.5) { diffuseColor.rgb *= 0.9 + 0.2 * cloud; shiny = 0.12; }      // paint
-      else { vec2 g = vec2(along / 1.3, down / 1.9), w = fwidth(g) + 0.001, f = abs(fract(g) - 0.5); float fade = clamp(1.0 - max(w.x, w.y) * 1.3, 0.0, 1.0), bar = mix(0.22, max(smoothstep(0.43 - w.x, 0.43 + w.x, f.x), smoothstep(0.45 - w.y, 0.45 + w.y, f.y)), fade); diffuseColor.rgb = mix(diffuseColor.rgb * (0.42 + 0.3 * h21(floor(g)) * fade + 0.1 * cloud), vec3(0.50, 0.55, 0.52), bar); shiny = (1.0 - bar) * 0.8; }`).replace('#include <opaque_fragment>', `
+      else { vec2 r_ = vec2(dot(vO.xz, vec2(0.663, 0.748)), dot(vO.xz, vec2(-0.748, 0.663))); if (n.y < 0.45) r_ = vec2(along, vO.y); vec2 g = vec2(r_.x / 1.5, r_.y / 2.2), w = fwidth(g) + 0.001, f = abs(fract(g) - 0.5); float fade = clamp(1.0 - max(w.x, w.y) * 1.3, 0.0, 1.0), bar = mix(0.22, max(smoothstep(0.43 - w.x, 0.43 + w.x, f.x), smoothstep(0.45 - w.y, 0.45 + w.y, f.y)), fade); diffuseColor.rgb = mix(diffuseColor.rgb * (0.42 + 0.3 * h21(floor(g)) * fade + 0.1 * cloud), vec3(0.50, 0.55, 0.52), bar); shiny = (1.0 - bar) * 0.8; }`).replace('#include <opaque_fragment>', `
       if (shiny > 0.01) { vec3 v = normalize(vO - cameraPosition), N = normalize(vON), r = reflect(v, N); float f = (kind > 0.5 && kind < 1.5 ? 0.35 : 0.08) + 0.7 * pow(1.0 - max(dot(-v, N), 0.0), 4.0); vec3 sky = r.y > 0.0 ? skyColor(r) : uHaze * 0.45, tint = kind > 0.5 && kind < 1.5 ? vec3(1.25, 0.85, 0.32) : vec3(1.0); outgoingLight = mix(outgoingLight, sky * tint, shiny * f) + tint * vec3(1.0, 0.88, 0.66) * pow(max(dot(r, uSun), 0.0), 90.0) * shiny * 1.2; }
       #include <opaque_fragment>`);
   };
