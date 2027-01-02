@@ -149,17 +149,27 @@ SD.World = (function () {
     [['#ffffff', 128], ['#ff3b30', 112], ['#ffffff', 80], ['#ff3b30', 51], ['#ffd400', 20]].forEach(([col, r]) => { g.fillStyle = col; g.beginPath(); g.arc(128, 128, r, 0, 7); g.fill(); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
   }
-  function target(place, x, z, y, r, only) {   // only = you can only see it during its own jump
-    targetTex = targetTex || bullseyeTexture();
-    const top = new THREE.MeshLambertMaterial({ map: targetTex }), side = mat('#ffffff');
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3, 96), [side, top, side]);
-    m.position.set(x, y, z); cur.group.add(m);
-    const top3 = cyl(x, z, r, y - 1.5, y + 1.5);
+  // The target is paint on the ground: it follows the ground, and nothing sticks up. Only the very top of the Eiffel Tower and the Gherkin get a thin plate, because there is no floor there.
+  // only = you can only see it during its own jump. roof = { x, z, turn, w, d } = paint only on this roof
+  let paintMat;
+  function target(place, x, z, y, r, only, roof) {
+    targetTex = targetTex || bullseyeTexture(); const plate = only && !roof, me = cur, tops = cur.colliders.filter((c) => c.y1 > y - 9 && c.y1 < y + 2 && Math.hypot(c.x - x, c.z - z) < 400);
+    const high = plate ? () => y + 0.35 : cur.id !== 'island' ? () => y : (a, b) => { let h = heightAt(a, b); for (const c of tops) if (inside(c, a, b, 0)) h = Math.max(h, c.y1); return Math.abs(h - y) < 14 ? h : y; };
+    if (!paintMat) { paintMat = (roof) => { const m = new THREE.MeshLambertMaterial({ map: targetTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }); m.onBeforeCompile = (s) => { s.uniforms.roof_ = { value: roof ? new THREE.Vector4(roof.x, roof.z, roof.w, roof.d) : new THREE.Vector4(0, 0, 1e6, 1e6) }; s.uniforms.turn_ = { value: roof ? roof.turn : 0 };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = (modelMatrix * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vG; uniform vec4 roof_; uniform float turn_; ${SD.HD.NOISE}`).replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 q = vG.xz - roof_.xy; q = vec2(q.x * cos(turn_) - q.y * sin(turn_), q.x * sin(turn_) + q.y * cos(turn_)); if (abs(q.x) > roof_.z || abs(q.y) > roof_.w) discard;      // (only on the roof)
+          float near_ = 1.0 - smoothstep(30.0, 180.0, length(cameraPosition - vG)), worn = vnoise(vG.xz * 0.9) * 0.45 + vnoise(vG.xz * 5.0) * 0.3 + vnoise(vG.xz * 24.0) * 0.25; diffuseColor.rgb *= mix(0.94, 0.80 + 0.26 * worn, near_); diffuseColor.a *= mix(1.0, 0.97 - 0.75 * smoothstep(0.62, 0.80, worn), near_); }`); }; return m; }; }
+    const p = [], uv = [], ix = [], RI = cur.id === 'island' ? 16 : 1, N = 72; for (let i = 0; i <= RI; i++) for (let k = 0; k <= N; k++) { const q = i / RI * r, a = k / N * Math.PI * 2, dx = Math.cos(a) * q, dz = Math.sin(a) * q; p.push(dx, high(x + dx, z + dz) - y + (cur.id === 'island' ? 0.12 : 0.03), dz); uv.push(0.5 + dx / r / 2, 0.5 - dz / r / 2); }
+    for (let i = 0; i < RI; i++) for (let k = 0; k < N; k++) { const o = i * (N + 1) + k, w = o + N + 1; ix.push(o, o + 1, w, o + 1, w + 1, w); } const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, paintMat(roof)); m.position.set(x, y, z); m.renderOrder = 0.58; m.receiveShadow = true; cur.group.add(m); const show = [m];
+    if (plate) { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.35, 72), mat('#d8dade')); o.position.set(x, y + 0.17, z); cur.group.add(o); show.push(o); }
+    const top3 = plate ? cyl(x, z, r, y - 0.5, y + 0.35) : { off: false };
     // a colored beam of light so you can find it from the sky
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.16, r * 0.16, 600, 10, 1, true),
       new THREE.MeshBasicMaterial({ color: place.color, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
     beam.position.set(x, y + 302, z); beam.renderOrder = 3; cur.group.add(beam);
-    const t = { place, x, z, y: y + 1.5, r, map: cur.id, group: cur.group, only: only ? [m, beam] : null, beam, solid: top3 };
+    show.push(beam); const t = { place, x, z, y: high(x, z), high, r, map: cur.id, group: cur.group, only: only ? show : null, beam, solid: top3 };
     targets.push(t); return t;
   }
 
@@ -197,7 +207,7 @@ SD.World = (function () {
     t.rings = list;
     // where the plane should be when you jump, and which way it flies
     const top = list[0].pos;
-    t.exit = { x: top.x + away.x * 45, y: t.y + SD.S.jumpHeight, z: top.z + away.z * 45, yaw: Math.atan2(-away.x, -away.z) };
+    t.exit = { x: top.x + away.x * 96, y: t.y + SD.S.jumpHeight, z: top.z + away.z * 96, yaw: Math.atan2(-away.x, -away.z) };
   }
 
   // the houses of Sunny Town: colored boxes, and this paints windows, doors and a flat roof on them
@@ -376,6 +386,7 @@ SD.World = (function () {
   // did you bump into the side of something? gives back which way to push you out
   // is this spot inside a wall? (for the camera: it must never look at the inside of a house)
   const inWall = (x, y, z, m) => { for (const c of close(x, z)) if (y < c.y1 + m && y > c.y0 - m && inside(c, x, z, m) && (!c.top || y < c.top(x, z) + m)) return true; return false; };
+  const solidIn = (m, x, y, z) => { for (const c of (m.near && m.near.get(key(Math.floor(x / SQ), Math.floor(z / SQ)))) || NONE) if (y < c.y1 && y > c.y0 && inside(c, x, z, 0) && (!c.top || y < c.top(x, z))) return c; return null; };      // the same for a map that is still loading
   const bump = (p) => wallAt(p) || (M.bump ? M.bump(p) : null);
   function wallAt(p) {
     for (const c of close(p.x, p.z)) {
@@ -386,7 +397,7 @@ SD.World = (function () {
         if (best) return best;
       }
       if (c.kind === 'cyl') { const l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l, push: c.r + 0.85 - l }; }
-      if (c.kind === 'poly') { const w = blockWall(c, p.x, p.z); return { x: w.x, z: w.z, push: inBlock(c, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d) }; }
+      if (c.kind === 'poly') { const w = blockWall(c, p.x, p.z); return { x: w.x, z: w.z, push: inBlock(c, p.x, p.z) ? w.d + 0.85 : Math.max(0, 0.85 - w.d), flat: !c.top && p.y + 2.2 < c.y1 }; }
       const ox = c.w + 0.85 - Math.abs(dx), oz = c.d + 0.85 - Math.abs(dz);
       return ox < oz ? { x: Math.sign(dx) || 1, z: 0, push: ox } : { x: 0, z: Math.sign(dz) || 1, push: oz };
     }
@@ -405,7 +416,7 @@ SD.World = (function () {
   const RING_COLORS = { gold: '#ffc400', pink: '#ff3ea5' };
   function showRings(t) {
     use(t.map);
-    for (const o of targets) if (o.only) { for (const m of o.only) m.visible = o === t; o.solid.off = o !== t; }
+    if (M.bare) M.bare(null); for (const o of targets) if (o.only) { for (const m of o.only) m.visible = o === t; o.solid.off = o !== t; }
     for (const o of targets) for (const r of o.rings) { r.state = 'wait'; r.pop = 0; r.mesh.visible = o === t; r.mesh.scale.setScalar(r.size); r.mesh.material.color.set(RING_COLORS[r.kind]); }
   }
 
@@ -441,9 +452,13 @@ SD.World = (function () {
   }
 
   return {
-    init, use, update, floorAt, bump, wallAt, inWall, balloonAt, showRings, targets, maps,
+    init, use, update, floorAt, bump, wallAt, inWall, solidIn, balloonAt, showRings, targets, maps,
     lavaAt: (p) => !!M.lava && M.lava(p),
     landAt: (x, z) => M.floor(x, z).y,
+    bare(at) { if (M.bare) M.bare(at); },          // no grass here: [x, z, how wide] (in the hole you made)
+    nameOf(p, e) {                                 // what did you hit? (see js/jokes.js)
+      const t = e.kind !== 'wall' && targets.find((o) => o.map === M.id && !o.solid.off && Math.hypot(p.x - o.x, p.z - o.z) < o.r && Math.abs(p.y - o.high(p.x, p.z)) < 3); if (t) return 'target'; const n = (M.nameOf ? M.nameOf(p, e) : e.kind === 'wall' ? 'house' : '') || 'ground'; return e.kind === 'head' && (n === 'ground' || n === 'grass') ? 'head' : n;
+    },
     tree: (p) => (M.tree ? M.tree(p) : null), carAt: (p) => (M.carAt ? M.carAt(p) : null), wreck(c) { M.wreck(c); }, hit: (x, z, y, r) => (M.hit ? M.hit(x, z, y, r) : 0), fans(t) { const m = maps[t.map]; if (m.fans) m.fans(t); }, heal() { for (const m of Object.values(maps)) if (m.heal) m.heal(); },
     spot: (p) => (M.spot ? M.spot(p) : null),       // did you land somewhere special?
     get map() { return M; }, get balloons() { return M.balloons; },

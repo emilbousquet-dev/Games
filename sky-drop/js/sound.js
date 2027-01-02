@@ -35,6 +35,8 @@ SD.Sound = (function () {
     miss() { tone(220, 0, 0.18, 'triangle', 0.14, 160); },
     jump() { puff(1800, 0.7, 0.5, 200); },
     open() { puff(2600, 0.5, 0.9, 120); tone(130, 0.04, 0.4, 'sine', 0.5, 45); },
+    speak() {},
+    oof() { tone(210, 0, 0.10, 'sawtooth', 0.10, 150); tone(150, 0.07, 0.22, 'sawtooth', 0.09, 85); puff(700, 0.16, 0.5, 260); },
     splat() { puff(900, 0.35, 1, 70); tone(190, 0, 0.35, 'square', 0.12, 50); },
     splash() { puff(4200, 0.9, 0.8, 300); tone(120, 0, 0.3, 'sine', 0.5, 45); },
     // your head in the ground: a deep bang and a crack. Your tummy on the ground: a loud slap

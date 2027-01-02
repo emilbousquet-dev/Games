@@ -61,9 +61,9 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- the ground, painted in layers: street, stone, water, parks, woods, squares, lawns ----------
   const COLORS = { street: '#b3afa8', quay: '#a59c8a', water: '#3a9fd0', park: '#a5c777', wood: '#6fa552', square: '#e2d5b6', lawn: '#6cc24a' };
-  const [WE, EA, SO, NO] = DATA.edges, Q = Math.SQRT1_2, base = add(new THREE.CircleGeometry(26000, 40), mat('#a9c284'), 0, 0, 0); base.rotation.x = -Math.PI / 2; base.renderOrder = -21;
+  const [WE, EA, SO, NO] = DATA.edges, Q = Math.SQRT1_2, base = add(SD.HD.around(...DATA.edges), mat('#a9c284'), 0, 0, 0); base.rotation.x = -Math.PI / 2; base.renderOrder = SD.HD.under(-21); Object.assign(base.material, SD.HD.FLOOR);
   // Real photos, taken from a plane! One picture of the whole city, and sharp ones of every square kilometer close to you.
-  const HD = SD.HD, photos = { cityMap: { value: HD.blank(150, 146, 138) }, detail: HD.detail(), frame: { value: new THREE.Vector4(WE, EA, SO, NO) } };
+  const HD = SD.HD, { FLOOR, under } = HD, photos = { cityMap: { value: HD.blank(150, 146, 138) }, detail: HD.detail(), frame: { value: new THREE.Vector4(WE, EA, SO, NO) } };
   HD.get('city', 'js/photos/city.js', (im) => { if (im) photos.cityMap.value = HD.texture(im, true, 8); });
   // these lines of shader find the color of the photo at any place. "piece" is the sharp photo, if we have it
   const PHOTO = `uniform sampler2D cityMap, pieceMap; uniform vec4 frame, piece;
@@ -77,7 +77,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     float lawnAt(vec2 p) { vec2 q = (p - piece.xy) / 1000.0; return max(abs(q.x - 0.5), abs(q.y - 0.5)) < 0.5005 ? texture2D(greenMap, clamp(q, 0.0005, 0.9995)).r * piece.z : 0.0; }
     vec3 mow(vec3 pic, float k) { float l = dot(pic, vec3(0.333)); return mix(pic, vec3(0.86, 1.20, 0.44) * mix(l, 0.125, 0.55), k * 0.8); }`;
   const groundMat = (own) => {
-    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', depthTest: false, depthWrite: false });
+    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', ...FLOOR });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, photos, own); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; uniform sampler2D detail; ${PHOTO}`).replace('#include <color_fragment>', `
@@ -101,8 +101,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     return m;
   };
   const none = { greenMap: { value: HD.blank(0, 0, 0) }, pieceMap: { value: HD.blank(0, 0, 0) }, piece: { value: new THREE.Vector4(0, 0, 0, 0) } };
-  const city = add(new THREE.PlaneGeometry(EA - WE, NO - SO), groundMat(none), (EA + WE + NO + SO) / 2 * Q, 0, (EA + WE - NO - SO) / 2 * Q); city.rotation.set(-Math.PI / 2, 0, -Math.PI / 4); city.renderOrder = -20; city.receiveShadow = true;
-  const pieces = new Map(), flatQuad = new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2); let busy = 0;
+  const city = add(new THREE.PlaneGeometry(EA - WE, NO - SO, 20, 20), groundMat(none), (EA + WE + NO + SO) / 2 * Q, 0, (EA + WE - NO - SO) / 2 * Q); city.rotation.set(-Math.PI / 2, 0, -Math.PI / 4); city.renderOrder = under(-20); city.receiveShadow = true;
+  const pieces = new Map(), flatQuad = new THREE.PlaneGeometry(1000, 1000, 6, 6).rotateX(-Math.PI / 2); let busy = 0;
   for (const id of SD.PHOTOS || []) { const [i, j] = id.slice(1).split('_').map(Number); pieces.set(i * 1000 + j, { id, x: i * 1000 + 500, z: j * 1000 + 500, state: 'far', uni: { greenMap: { value: none.greenMap.value }, pieceMap: { value: none.pieceMap.value }, piece: { value: new THREE.Vector4(i * 1000, j * 1000, 0, 0) } } }); }
   function streamPhotos(p) {
     let best = null, bd = 2100 * near_;
@@ -113,7 +113,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     if (!best || busy > 2) return;
     best.state = 'loading'; busy++; HD.get(best.id, `js/photos/${best.id}.js`, (im) => { if (!im) { busy--; best.state = 'broken'; return; } HD.groundPic(best.id, (mask) => {
       busy--; const id = Math.floor(best.x / 1000) * 1000 + Math.floor(best.z / 1000); if (mask) masks.set(id, mask); dropGreen(Math.floor(best.x / 1000), Math.floor(best.z / 1000)); grassAt.x = 1e9;
-      best.uni.greenMap.value = greenMap(Math.floor(best.x / 1000), Math.floor(best.z / 1000)).tex; best.state = 'here'; best.uni.pieceMap.value = HD.texture(im, true, 8); best.uni.pieceMap.value.wrapS = best.uni.pieceMap.value.wrapT = THREE.ClampToEdgeWrapping; best.uni.piece.value.z = 1; const m = best.mesh = new THREE.Mesh(flatQuad, groundMat(best.uni)); m.position.set(best.x, 0, best.z); m.renderOrder = -19; m.receiveShadow = true; map.group.add(m);
+      best.uni.greenMap.value = greenMap(Math.floor(best.x / 1000), Math.floor(best.z / 1000)).tex; best.state = 'here'; best.uni.pieceMap.value = HD.texture(im, true, 8); best.uni.pieceMap.value.wrapS = best.uni.pieceMap.value.wrapT = THREE.ClampToEdgeWrapping; best.uni.piece.value.z = 1; const m = best.mesh = new THREE.Mesh(flatQuad, groundMat(best.uni)); m.position.set(best.x, 0, best.z); m.renderOrder = under(-19); m.receiveShadow = true; map.group.add(m);
     }); });
   }
   // ---------- real grass, close to you ----------
@@ -148,6 +148,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   }
   function dropGreen(i, j) { const o = greens.get(i * 1000 + j); if (o) { o.tex.dispose(); greens.delete(i * 1000 + j); } }
   // may grass grow on this meter? (we read the picture in parts of 125 x 125 meters)
+  let bald = null; map.bare = (at) => { bald = at; grassAt.x = 1e9; };      // no grass on a painted target, and not in the hole you made
+  const noGrass = (x, z) => { if (bald && Math.hypot(x - bald[0], z - bald[1]) < bald[2]) return true; for (const q of PADS) if (Math.hypot(x - q[0], z - q[1]) < q[2] + 0.2) return true; for (const q of LAND) if (!q.y && Math.hypot(x - q.x, z - q.z) < q.r + 0.2) return true; return false; };
   function grassHere(x, z) {
     const i = Math.floor(x / 1000), j = Math.floor(z / 1000); if (pieces.has(i * 1000 + j) && !masks.has(i * 1000 + j) && pieces.get(i * 1000 + j).state !== 'here') return 0; const o = greenMap(i, j), a = Math.floor(x - i * 1000), b = Math.floor(z - j * 1000), u = Math.floor(a / 125), v = Math.floor(b / 125), k = u * 8 + v; let t = o.parts.get(k); if (!t) { const px = o.g.getImageData(u * 125, v * 125, 125, 125).data; t = new Uint8Array(15625); for (let q = 0; q < 15625; q++) t[q] = px[q * 4] > 200 ? 2 : px[q * 4] > 120 ? 1 : 0; o.parts.set(k, t); }
     return t[(b - v * 125) * 125 + a - u * 125];      // 0 = no, 1 = where the photo is green, 2 = a lawn: grass everywhere
@@ -156,7 +158,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     grass.visible = p.y < 40 && near_ > 0.7 && tuft.instanceCount > 0; if (p.y > 40 || near_ <= 0.7) return; grass.material.uniforms.eye.value.set(p.x, 0, p.z); if (Math.hypot(p.x - grassAt.x, p.z - grassAt.z) < 2.5) return; grassAt.x = p.x; grassAt.z = p.z;
     const q = pieces.get(Math.floor(p.x / 1000) * 1000 + Math.floor(p.z / 1000)), u = grass.material.uniforms; u.pieceMap = q ? q.uni.pieceMap : none.pieceMap; u.piece = q ? q.uni.piece : none.piece; u.greenMap = q ? q.uni.greenMap : none.greenMap;
     const step = REACH * 2 / Math.sqrt(BLADES * 1.27), n = Math.ceil(REACH / step), a = root.array; let k = 0; const I = Math.floor(p.x / step), J = Math.floor(p.z / step);
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step; const how = grassHere(x, z); if (!how) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8 + (how > 1 ? 1 : 0); k++; }
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i * i + j * j > n * n || k >= BLADES) continue; const s = Math.sin((I + i) * 12.9898 + (J + j) * 78.233) * 43758.5453, r1 = s - Math.floor(s), r2 = r1 * 97.13 % 1, x = (I + i + r1) * step, z = (J + j + r2) * step; const how = grassHere(x, z); if (!how || noGrass(x, z)) continue; a[k * 3] = x; a[k * 3 + 1] = z; a[k * 3 + 2] = r1 * 13.7 % 1 * 0.8 + (how > 1 ? 1 : 0); k++; }
     tuft.instanceCount = k; root.updateRange.count = k * 3; root.needsUpdate = true;
   }
   // how far is the edge of the map, and which way is back?
@@ -170,7 +172,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   {
     const pl = pile(), col = rgb(COLORS.water);
     each(flat.water, (r) => { pl.top(r, 0, col); { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < r[0].length; q += 2) { x0 = Math.min(x0, r[0][q]); x1 = Math.max(x1, r[0][q]); z0 = Math.min(z0, r[0][q + 1]); z1 = Math.max(z1, r[0][q + 1]); } waters.push({ r, x0, x1, z0, z1 }); } });
-    pl.mesh(HD.water('#33483a', { depthTest: false, depthWrite: false })).renderOrder = -12;
+    pl.mesh(HD.water('#33483a', FLOOR)).renderOrder = under(-12);
   }
   // is this spot water? We paint small squares of the map (1 km each) and look at the color
   // (a square with the edge of the river in it looks at the real shape, so the edge is exact)
@@ -192,7 +194,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- the buildings, sorted into neighbourhoods of 1 km ----------
   const PADS = [[0, 330, 36], [0, 12, 26]], LAND = SD.PLACES.filter((p) => p.map === 'paris' && p.r), TILE = 1000, tiles = new Map(), sources = [[numbers(DATA.near), 0.1, true], [numbers(DATA.mid), DATA.fine, false], [numbers(DATA.far), UNIT, false]];
-  sources.forEach(([d, unit], s) => { for (let i = 0; i < d.length;) { const at = i, x = d[i + 3] * unit, z = d[i + 4] * unit, a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; if (!tiles.has(id)) tiles.set(id, { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], solid: false, mesh: null }); tiles.get(id).list.push(s, at); i = skip(d, i + 1); } });
+  sources.forEach(([d, unit], s) => { for (let i = 0; i < d.length;) { const at = i, x = d[i + 3] * unit, z = d[i + 4] * unit, a = Math.floor(x / TILE), b = Math.floor(z / TILE), id = a * 1000 + b; i = skip(d, i + 1); if (s === 2 && Math.abs(x - 8432) < 3 && Math.abs(z + 1817) < 3) continue;      // (this is the Stade de France: js/monuments.js builds it)
+    if (!tiles.has(id)) tiles.set(id, { x: (a + 0.5) * TILE, z: (b + 0.5) * TILE, list: [], solid: false, mesh: null }); tiles.get(id).list.push(s, at); } });
   const WALLS = ['#f1e6cf', '#e9dbbd', '#f6eedd', '#e3d3b4', '#efe0c6'], ROOFS = ['#8fa1b0', '#9badba', '#8698a8'];
   const wallHigh = WALLS.map((h) => rgb(h)), wallLow = WALLS.map((h) => rgb(h, 0.62)), roof = ROOFS.map((h) => rgb(h)), tiled = ['#c07a58', '#b86f50', '#c98a66'].map((h) => rgb(h)), glass = [rgb('#dfe7ec'), rgb('#8fa3b2'), rgb('#b9c6cf')];
   const buildingMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -205,7 +208,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     Object.assign(s.uniforms, pics, photos, own, { uSun: HD.uSun, uHaze: HD.uHaze, uSky: HD.uSky });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; varying vec4 vInfo; varying vec3 vSpot; varying vec3 vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position; vSide = normal; vInfo = info;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D wallMap, wallBump; varying vec4 vInfo; varying vec3 vSpot; varying vec3 vSide; ${HD.NOISE} ${HD.SKYFN} ${PHOTO}
+      uniform sampler2D wallMap, wallBump; varying vec4 vInfo; varying vec3 vSpot; varying vec3 vSide; ${HD.NOISE} ${HD.SKYFN} ${PHOTO} ${SD.Facade.GLSL}
       vec3 bumpN; float shiny = 0.0;`).replace('#include <color_fragment>', `#include <color_fragment>
       vec3 N0 = normalize(vSide); bumpN = N0;
       // (whole numbers: or the size of a wall is a tiny bit different in every pixel, and the windows flicker)
@@ -231,20 +234,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
           diffuseColor.rgb = mix(stone_, mix(vec3(0.045, 0.055, 0.065), vec3(0.34, 0.31, 0.26), bar) * (1.0 - 0.55 * shade), win); shiny = win * (1.0 - bar) * (1.0 - shade * 0.7) * 0.7;
           float edge = (1.0 - smoothstep(0.0, 0.12 + wu, abs(abs(X) - W * 0.5 + 0.5))) * fine * step(0.01, pil + 0.5) * (1.0 - win); bumpN = normalize(N0 - T * sign(X) * edge * 0.5 * step(0.5, bays) + vec3(0.0, (1.0 - smoothstep(0.0, 0.2, abs(ly - 0.34))) * 0.5 * fine * (1.0 - win), 0.0));
         } else {
-          bool big = H > 11.5 && H <= 45.0; float roofAt = big ? H - 4.4 : H, ay, sy = 1.0, floor_ = 0.0;
-          if (big && y > roofAt) { ay = 16.3 + min(y - roofAt, 4.38); floor_ = 40.0; }
-          else if (big && y < 3.9) ay = y;
-          else { float y0 = big ? 3.9 : 0.0, n = max(1.0, floor((roofAt - y0) / 3.1 + 0.5)), q = clamp((y - y0) / (roofAt - y0), 0.0, 0.9999) * n, i = floor(q); sy = n * 3.1 / (roofAt - y0); floor_ = i + 1.0;
-            float row = !big ? 2.0 : i < 0.5 ? 0.0 : i > n - 1.5 ? 3.0 : i < 1.5 ? 1.0 : (h21(vec2(seed, i)) < 0.5 ? 0.0 : 2.0); ay = 3.9 + (row + clamp(fract(q), 0.004, 0.996)) * 3.1; }
-          float bays = H < 2.6 ? 0.0 : floor(len / 3.0 + 0.4), ax, sx = 1.0;
-          if (bays < 0.5) ax = 0.05 + mod(u, 0.5) * 0.3; else { float bx = clamp(u / len, 0.0, 0.9999) * bays, b = floor(bx); sx = bays * 3.0 / len; ax = (floor(4.0 * h21(vec2(b + seed * 1.7, floor_ * 3.3))) + clamp(fract(bx), 0.004, 0.996)) * 3.0; }
-          vec2 uv = vec2(ax / 12.0, 1.0 - ay / 20.7), gx = vec2(ux.x * sx / 12.0, -ux.y * sy / 20.7), gy = vec2(uy.x * sx / 12.0, -uy.y * sy / 20.7);
-          vec3 pic = textureGrad(wallMap, uv, gx, gy).rgb, nb = textureGrad(wallBump, uv, gx, gy).rgb; bool top = ay > 16.3;
-          vec3 tone = top ? vec3(0.9 + 0.2 * pick) : big ? mix(vec3(1.06, 1.0, 0.9), vec3(0.93, 0.95, 0.97), pick) * (0.8 + 0.32 * pick2) : mix(vec3(1.18, 1.14, 1.08), vec3(1.1, 0.94, 0.8), pick) * (0.85 + 0.25 * pick2);
-          if (H > 45.0) tone = vec3(1.0, 1.03, 1.08) * (0.8 + 0.3 * pick2);
-          float dirt = 0.86 + 0.14 * vnoise(vec2(u * 0.35 + seed, y * 0.12)) + 0.10 * smoothstep(0.0, 9.0, y) - 0.05; diffuseColor.rgb = pic * tone * dirt * 1.25;
-          vec2 b2 = nb.rg * 2.0 - 1.0; float glass = smoothstep(0.35, 0.75, nb.b); shiny = glass * 0.75; bumpN = normalize(T * b2.x + vec3(0.0, b2.y, 0.0) + N0 * sqrt(max(0.05, 1.0 - dot(b2, b2))));
-          if (glass > 0.3) bumpN = normalize(N0 + T * (h21(vec2(floor(u), floor_)) - 0.5) * 0.05);
+          ${SD.Facade.PAINT}
         }
       } else {                                                             // the roof
         vec2 p = vSpot.xz; float close_ = 1.0 - smoothstep(20.0, 160.0, length(cameraPosition - vSpot)); diffuseColor.rgb = max(photoAt(p), vec3(0.055)) * 1.08;
@@ -267,13 +257,14 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       f(r, h, close, q >> 1);
     }
   }
+  const houseId = (r, n) => (n * 7 + Math.abs(Math.round(r[0][0]))) % 499;          // every house has its own number: js/facade.js makes its style from it
   const keepFree = (r) => LAND.some((p) => { if (p.y) return false; for (let k = 0; k < r.length; k += 2) if (Math.hypot(r[k] - p.x, r[k + 1] - p.z) < p.r + 1) return true; return false; });
   const monuments = SD.buildMonuments({ map, DATA, numbers, bytes, poly, addSolid, pile, rgb, tallOf, realOf, wallMat: (u) => houseMat(u), keepFree });      // the famous buildings: js/monuments.js
   const makeSolid = (t, id) => { if (t.solid) return; t.solid = true; if (monuments.tiles.has(id)) monuments.makeSolid(monuments.tiles.get(id)); shapesOf(t, (r, h) => addSolid(map, poly(r[0], 0, h, r.slice(1)))); };
   function makeMesh(t) {
     const pl = pile();
     shapesOf(t, (r, h, close, n) => {
-      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), (n * 7 + Math.abs(Math.round(r[0][0]))) % 499);
+      const tall = h > 52, w = n % 5, k = n % 3, low = tall ? glass[1] : wallLow[w], high = tall ? glass[0] : wallHigh[w]; pl.house(realOf(h), houseId(r, n));
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         pl.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, h, low, high);
       }
@@ -306,7 +297,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   // and leaves between the camera and you are see-through, so a tree never hides you
   const youAt = { value: new THREE.Vector3(0, -1e4, 0) };
   leafMat.onBeforeCompile = (s) => { s.uniforms.youAt = youAt; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n uniform vec3 youAt;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-    { vec3 me = (viewMatrix * vec4(youAt, 1.0)).xyz, at = -vViewPosition; float far2 = dot(me, me); if (far2 < 1600.0) { float t = clamp(dot(at, me) / max(far2, 0.01), 0.0, 1.0), d = length(at - me * t), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (d < (far2 < 1.5 ? 0.35 : 1.25) + 0.6 * n) discard; } }`); };
+    { vec3 me = (viewMatrix * vec4(youAt, 1.0)).xyz, at = -vViewPosition; float far2 = dot(me, me); float lens_ = length(at); if (lens_ < 3.4 && lens_ < 1.4 + 2.0 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; if (far2 < 1600.0) { float t = clamp(dot(at, me) / max(far2, 0.01), 0.0, 1.0), d = length(at - me * t), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (d < (far2 < 1.5 ? 0.35 : 1.25) + 0.6 * n) discard; } }`); };
   treeMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (instanceMatrix * vec4(position, 1.0)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; ${HD.NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.35 + 0.9 * vnoise(vSpot.xz * 1.3 + vSpot.y);'); };
   const GREENS = ['#a3b578', '#8a9f62', '#b9bf85', '#97aa70', '#7f955f'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
   const gone = new Set(new Uint32Array(bytes(SD.STREET_MAP.noTrees).buffer));      // these trees would stand in the middle of a road
@@ -322,8 +313,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   const treesOf = (i, j) => { const o = [], w = woods.find((q) => q.i === i && q.j === j); if (w) for (let q = w.at; q < w.at + w.n; q++) { const x = w.i * TT + spots[q * 3] * 2 + 1, z = w.j * TT + spots[q * 3 + 1] * 2 + 1; if (!noTree(q, x, z)) o.push(x, z); } return o; };
 
   // ---------- life in the streets: js/streets.js ----------
-  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf });
-  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); };
+  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf, touching: (x, h, z) => { solidAt(x, z); const c = SD.World.solidIn(map, x, 5, z); return c && Math.abs(c.y1 - h) < 7 ? c : null; } });
+  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); fronts.update(p, near_); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).
   const done = { x: 1e9, z: 1e9 };
@@ -336,12 +327,13 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       else if (d < SEE * near_) { if (all) makeMesh(t); else if (d < bd) { bd = d; best = t; } }
     }
     if (best && work-- > 0) makeMesh(best); else streets.stream(p, all, tiles);
+    if (all) fronts.update(p, near_, true);
     if (!all && Math.hypot(p.x - done.x, p.z - done.z) < 40) return;
     done.x = p.x; done.z = p.z;
     let made = 0;
     for (const w of woods) {
       const d = far2(w.x, w.z, p);
-      if (d < SEE_TREES * near_) { if (!w.mesh) { if (!all && made > 5) { done.x = 1e9; continue; } made++; makeTrees(w); } w.mesh.visible = true; const level = d < 480 ? 0 : d < 1050 ? 1 : 2; if (level !== w.level) { w.level = level; w.mesh.geometry = [nearTree, midTree, farTree][level]; w.mesh.material = level < 2 ? leafMat : treeMat; w.mesh.castShadow = level < 2; } }
+      if (d < SEE_TREES * near_) { if (!w.mesh) { if (!all && made > 5) { done.x = 1e9; continue; } made++; makeTrees(w); } w.mesh.visible = true; const level = d < 480 * near_ ? 0 : d < 1050 * near_ ? 1 : 2; if (level !== w.level) { w.level = level; w.mesh.geometry = [nearTree, midTree, farTree][level]; w.mesh.material = level < 2 ? leafMat : treeMat; w.mesh.castShadow = level < 2; } }
       else if (w.mesh) { w.mesh.visible = false; if (d > SEE_TREES + 1500) { map.group.remove(w.mesh); w.mesh.dispose(); w.mesh = null; } }
     }
   };
@@ -360,6 +352,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   };
   map.fans = (t) => streets.fans(t); map.carAt = (p) => streets.carAt(p); map.wreck = (c) => streets.wreck(c); map.hit = (...a) => streets.hit(...a); map.heal = () => streets.heal();
   const solidAt = (x, z) => { const id = Math.floor(x / TILE) * 1000 + Math.floor(z / TILE), t = tiles.get(id); if (t && !t.solid) makeSolid(t, id); };
+  // balconies, shop covers and doors close to you: js/facade.js
+  const fronts = map.fronts = SD.Facade.around(map, shapesOf, houseId, realOf, tiles, solidAt);
   map.floor = (x, z) => { solidAt(x - 90, z - 90); solidAt(x + 90, z - 90); solidAt(x - 90, z + 90); solidAt(x + 90, z + 90); return { y: 0, water: wet(x, z) }; };
 
   // ---------- the famous models ----------
@@ -397,6 +391,14 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   map.spot = (p) => (Math.abs(p.x) < 36 && Math.abs(p.z) < 36 && p.y > 50 ? { title: 'On the Eiffel Tower!', name: 'Landing on the Eiffel Tower', points: SD.S.towerLanding } : Math.abs(p.x - 1230) < 24 && Math.abs(p.z + 1175) < 24 && p.y > 40 ? { title: 'On the Arc de Triomphe!', name: 'Landing on the Arc de Triomphe', points: SD.S.towerLanding } : null);
 
   const turned = (o, x, z) => [o.x + x * Math.cos(o.turn) + z * Math.sin(o.turn), o.z - x * Math.sin(o.turn) + z * Math.cos(o.turn)];
+  // what is here? (for the warning after a crash)
+  const NAMES = [[0, 0, 105, 'tower'], [1230, -1174.6, 34, 'arch'], [2345.9, 1937.3, 34, 'pyramid'], [2445.2, 3293.9, 75, 'church'], [1718.4, 3626.4, 62, 'dome'], [671, 1197.4, 48, 'dome'], [2992.1, 862.7, 85, 'opera'], [4731.1, 294.4, 55, 'church'], [3167, 2835, 95, 'museum'], [2260, 1985, 210, 'museum'], [2480, 2160, 130, 'museum'], ...monuments.spots];
+  map.nameOf = (p, e) => {
+    for (const [x, z, r, n] of NAMES) if (Math.hypot(p.x - x, p.z - z) < r && (e.kind === 'wall' || p.y > 5)) return n;
+    if (e.kind !== 'wall' && p.y < 1.9) { if (map.rise(p.x, p.z) > 0.03) return 'bridge'; if (grassHere(p.x, p.z) > 0) return 'grass'; return ''; }
+    if (wet(p.x, p.z)) return 'boat'; if (e.kind !== 'wall') return 'roof'; return p.y > 48 || map.tallAt(p.x, p.z) > 52 ? 'skyscraper' : 'house';
+  };
+  map.tallAt = (x, z) => { let h = 0; const t = tiles.get(Math.floor(x / TILE) * 1000 + Math.floor(z / TILE)); if (t) shapesOf(t, (r, y) => { if (y < h) return; const g = r[0]; for (let q = 0; q < g.length; q += 2) { const ax = g[q], az = g[q + 1], ex = g[(q + 2) % g.length] - ax, ez = g[(q + 3) % g.length] - az, l = ex * ex + ez * ez || 1, k = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l)); if (Math.hypot(x - ax - ex * k, z - az - ez * k) < 2.5) { h = y; break; } } }); return h; };
   const slab = (o, x0, x1, z0, z1, y0, y1) => poly([...turned(o, x0, z0), ...turned(o, x1, z0), ...turned(o, x1, z1), ...turned(o, x0, z1)], y0, y1);
   // the Arc de Triomphe: two legs and a roof
   const ARC = { x: 1230, z: -1174.6, turn: 0.344 }; model(SD.LANDMARKS.arc, ARC.x, ARC.z, ARC.turn); slab(ARC, -23, -7.3, -12, 12, 0, 49); slab(ARC, 7.3, 23, -12, 12, 0, 49); slab(ARC, -23, 23, -12, 12, 29.5, 49.5);
@@ -408,21 +410,54 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- on the river: the real bridges, and boats ----------
   const stone = rgb('#d8cdb6'), side = rgb('#a3977f'), decks = new Map();
-  const spans = []; map.deckAt = (x, z) => { for (const [x0, x1, z0, z1, r] of spans) { if (x < x0 || x > x1 || z < z0 || z > z1) continue; if (inside(r, x, z)) return 1.5; } return wet(x, z) ? -1 : 0; };      // how high is the ground for a lamp here? (-1 = it would stand in the water)
-  each(numbers(DATA.bridges), (r) => {
-    { const e = [1e9, -1e9, 1e9, -1e9, r]; for (let q = 0; q < r[0].length; q += 2) { e[0] = Math.min(e[0], r[0][q]); e[1] = Math.max(e[1], r[0][q]); e[2] = Math.min(e[2], r[0][q + 1]); e[3] = Math.max(e[3], r[0][q + 1]); } spans.push(e); }
-    const g = r[0]; let x = 0, z = 0; for (let q = 0; q < g.length; q += 2) { x += g[q]; z += g[q + 1]; } const id = Math.floor(x / g.length * 2 / TILE) * 1000 + Math.floor(z / g.length * 2 / TILE); if (!decks.has(id)) decks.set(id, pile()); const d = decks.get(id);
-    d.house(1.5, 5); for (let q = 0; q < g.length; q += 2) d.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, 1.5, side, side); d.top(r, 1.5, stone); poly(g, -1, 1.5);
-  });
+  // A bridge is 1.5 m high. Where a street goes onto it, the floor goes up slowly: a real slope! gate = the line across the street where that slope begins
+  const HIGH = 1.5, SLOPE = 18, spans = [], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  each(numbers(DATA.bridges), (r) => { const s = { r, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, gates: [] }; for (let q = 0; q < r[0].length; q += 2) { s.x0 = Math.min(s.x0, r[0][q]); s.x1 = Math.max(s.x1, r[0][q]); s.z0 = Math.min(s.z0, r[0][q + 1]); s.z1 = Math.max(s.z1, r[0][q + 1]); } spans.push(s); });
+  const spanAt = (x, z) => { for (const s of spans) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && inside(s.r, x, z)) return s; return null; };
+  const gap = (s, x, z) => { let d = 1e9; for (const g of s.gates) { const t = clamp((x - g.x) * g.ux + (z - g.z) * g.uz, -g.w, g.w); d = Math.min(d, Math.hypot(x - g.x - g.ux * t, z - g.z - g.uz * t)); } return d; }, high = (s, x, z) => HIGH * Math.min(1, gap(s, x, z) / SLOPE);
+  // how high is the bridge here? (0 = no bridge). Just next to it we use the bridge of the point cx, cz
+  map.rise = (x, z, cx, cz) => { const s = spanAt(x, z) || (cx === undefined ? null : spanAt(cx, cz)); return s ? high(s, x, z) : 0; };
+  map.deckAt = (x, z) => { const s = spanAt(x, z); return s ? high(s, x, z) : wet(x, z) ? -1 : 0; };      // how high is the ground for a lamp here? (-1 = it would stand in the water)
+  for (const r of streets.roads) {
+    if (r.kind > 6) continue; const w = r.W / 2 + 3, p = r.p;
+    for (const s of spans) {
+      if (r.x1 + w < s.x0 || r.x0 - w > s.x1 || r.z1 + w < s.z0 || r.z0 - w > s.z1) continue;
+      for (let q = 3; q < r.n * 3; q += 3) {
+        const ax = p[q - 3], az = p[q - 2], l = Math.hypot(p[q] - ax, p[q + 1] - az); if (l < 0.01) continue; const dx = (p[q] - ax) / l, dz = (p[q + 1] - az) / l;
+        for (let k = 0; k <= l && !r.up; k += 2) for (const o of [0, w - 1, 1 - w]) if (inside(s.r, ax + dx * k - dz * o, az + dz * k + dx * o)) r.up = true;
+        for (const g of s.r) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) {
+          const ex = g[i] - g[j], ez = g[i + 1] - g[j + 1], m = Math.hypot(ex, ez) || 1, det = dx * ez - dz * ex; if (Math.abs(det) < 1e-6) continue;
+          const k = ((g[j] - ax) * ez - (g[j + 1] - az) * ex) / det, t = ((g[j] - ax) * dz - (g[j + 1] - az) * dx) / det; if (k < 0 || k > l || t < 0 || t > 1) continue;
+          const x = ax + dx * k, z = az + dz * k, out = inside(s.r, x + dx * 0.3, z + dz * 0.3) ? -1 : 1, ox = x + dx * out * 2, oz = z + dz * out * 2; if (wet(ox, oz) || spanAt(ox, oz)) continue;
+          const sine = Math.abs(det) / m, slant = sine < 0.5; s.gates.push({ x, z, ux: slant ? -dz : ex / m, uz: slant ? dx : ez / m, w: slant ? w : w / sine }); r.up = true;
+        }
+      }
+    }
+  }
+  // cut a big triangle into small ones where the floor is a slope
+  const fine_ = (s, A, B, C, f) => { let best = 0, at_ = 0; [[A, B], [B, C], [C, A]].forEach(([a, b], i) => { const l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (l > 3.5 && l > best && gap(s, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < SLOPE + l / 2 + 1) { best = l; at_ = i; } }); if (!best) return f(A, B, C); const [P_, Q_, R_] = at_ === 0 ? [A, B, C] : at_ === 1 ? [B, C, A] : [C, A, B], M_ = [(P_[0] + Q_[0]) / 2, (P_[1] + Q_[1]) / 2]; fine_(s, P_, M_, R_, f); fine_(s, M_, Q_, R_, f); };
+  const floorOf = (s, d, up) => { const v = s.r.map((r) => { const o = []; for (let q = 0; q < r.length; q += 2) o.push(new THREE.Vector2(r[q], r[q + 1])); return o; }), all = v.flat(), P3 = (a) => [a[0], high(s, a[0], a[1]) + up, a[1]]; for (const t of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) { const [A, B, C] = t.map((i) => [all[i].x, all[i].y]), flip = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0; fine_(s, A, flip ? C : B, flip ? B : C, (a, b, c) => d.tri(P3(a), P3(b), P3(c), stone)); } };
+  // cut a line into short pieces near a slope: f(x, z, x, z, where it starts)
+  const pieces_ = (s, ax, az, bx, bz, f) => { const l = Math.hypot(bx - ax, bz - az), n = gap(s, (ax + bx) / 2, (az + bz) / 2) < SLOPE + l / 2 + 1 ? Math.ceil(l / 3) : 1; for (let i = 0; i < n; i++) f(ax + (bx - ax) * i / n, az + (bz - az) * i / n, ax + (bx - ax) * (i + 1) / n, az + (bz - az) * (i + 1) / n, l * i / n); };
+  const floors = pile();
+  for (const s of spans) {
+    const g = s.r[0], id = Math.floor((s.x0 + s.x1) / 2 / TILE) * 1000 + Math.floor((s.z0 + s.z1) / 2 / TILE); if (!decks.has(id)) decks.set(id, pile()); const d = decks.get(id);
+    d.house(HIGH, 5); for (let q = 0; q < g.length; q += 2) pieces_(s, g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], (ax, az, bx, bz) => { const ya = high(s, ax, az), yb = high(s, bx, bz); if (ya + yb > 0.02) d.wall2(ax, az, bx, bz, 0, ya, yb, side, side); });
+    floorOf(s, d, 0); floorOf(s, floors, 0.005); poly(g, -1, HIGH).top = (x, z) => high(s, x, z);
+  }
   for (const [id, d] of decks) d.mesh(houseMat(pieces.has(id) ? pieces.get(id).uni : none));
-  { const d = pile(); each(numbers(DATA.bridges), (r) => d.top(r, 1.505, stone)); const o = d.mesh(streets.deckRoad), n = o.geometry.attributes.position.count, w = new Uint8Array(n * 2); for (let i = 0; i < n; i++) w[i * 2] = 22; o.geometry.setAttribute('way', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); o.geometry.setAttribute('what', new THREE.BufferAttribute(w, 2)); o.renderOrder = 0.5; }      // stone floor on every bridge
+  { const o = floors.mesh(streets.deckRoad), n = o.geometry.attributes.position.count, w = new Uint8Array(n * 2); for (let i = 0; i < n; i++) w[i * 2] = 22; o.geometry.setAttribute('way', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); o.geometry.setAttribute('what', new THREE.BufferAttribute(w, 2)); o.renderOrder = 0.5; }      // stone floor on every bridge
   // stone railings
   {
-    const d = new Int16Array(bytes(SD.STREET_MAP.rails).buffer), k = SD.STREET_MAP.unit, pos = [], nor = [], uv = [], y0 = 1.45, y1 = 2.5;
+    const d = new Int16Array(bytes(SD.STREET_MAP.rails).buffer), k = SD.STREET_MAP.unit, pos = [], nor = [], uv = [];
     for (let i = 0; i < d.length; i += 4) {
-      const ax = d[i] * k, az = d[i + 1] * k, bx = d[i + 2] * k, bz = d[i + 3] * k, l = Math.hypot(bx - ax, bz - az), nx = (bz - az) / l, nz = (ax - bx) / l, T = 0.17, quad = (n, ...c) => { for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...c[q].slice(0, 3)); nor.push(...n); uv.push(c[q][3], c[q][4]); } };
-      quad([nx, 0, nz], [ax + nx * T, y0, az + nz * T, 0, 0], [ax + nx * T, y1, az + nz * T, 0, 1], [bx + nx * T, y1, bz + nz * T, l, 1], [bx + nx * T, y0, bz + nz * T, l, 0]); quad([-nx, 0, -nz], [bx - nx * T, y0, bz - nz * T, l, 0], [bx - nx * T, y1, bz - nz * T, l, 1], [ax - nx * T, y1, az - nz * T, 0, 1], [ax - nx * T, y0, az - nz * T, 0, 0]);
-      const W = 0.24; quad([0, 1, 0], [ax + nx * W, y1, az + nz * W, 0, 0.95], [ax - nx * W, y1, az - nz * W, 0, 0.95], [bx - nx * W, y1, bz - nz * W, l, 0.95], [bx + nx * W, y1, bz + nz * W, l, 0.95]);
+      const AX = d[i] * k, AZ = d[i + 1] * k, BX = d[i + 2] * k, BZ = d[i + 3] * k, L = Math.hypot(BX - AX, BZ - AZ) || 1, nx = (BZ - AZ) / L, nz = (AX - BX) / L, T = 0.17, W = 0.24, mx = (AX + BX) / 2, mz = (AZ + BZ) / 2, span = spanAt(mx + nx, mz + nz) || spanAt(mx - nx, mz - nz); if (!span) continue;
+      const quad = (n, ...c) => { for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...c[q].slice(0, 3)); nor.push(...n); uv.push(c[q][3], c[q][4]); } };
+      pieces_(span, AX, AZ, BX, BZ, (ax, az, bx, bz, u) => {
+        const v = u + Math.hypot(bx - ax, bz - az), ha = high(span, ax, az), hb = high(span, bx, bz), a0 = ha - 0.05, a1 = ha + 1, b0 = hb - 0.05, b1 = hb + 1;
+        quad([nx, 0, nz], [ax + nx * T, a0, az + nz * T, u, 0], [ax + nx * T, a1, az + nz * T, u, 1], [bx + nx * T, b1, bz + nz * T, v, 1], [bx + nx * T, b0, bz + nz * T, v, 0]); quad([-nx, 0, -nz], [bx - nx * T, b0, bz - nz * T, v, 0], [bx - nx * T, b1, bz - nz * T, v, 1], [ax - nx * T, a1, az - nz * T, u, 1], [ax - nx * T, a0, az - nz * T, u, 0]);
+        quad([0, 1, 0], [ax + nx * W, a1, az + nz * W, u, 0.95], [ax - nx * W, a1, az - nz * W, u, 0.95], [bx - nx * W, b1, bz - nz * W, v, 0.95], [bx + nx * W, b1, bz + nz * W, v, 0.95]);
+      });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const m = new THREE.MeshLambertMaterial({ color: '#cfc4ae', side: THREE.DoubleSide }); m.defines = { USE_UV: '' };
@@ -442,7 +477,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   target(P.champ, ...PADS[0].slice(0, 2), 0, PADS[0][2]);
   target(P.legs, ...PADS[1].slice(0, 2), 0, PADS[1][2]);
   target(P.top, 0, 0, 332, 26, true);
-  for (const p of LAND) target(p, p.x, p.z, p.y || 0, p.r, !!p.y);
+  for (const p of LAND) target(p, p.x, p.z, p.id === 'arc' ? 49.5 : p.y || 0, p.r, !!p.y, p.id === 'arc' ? { ...ARC, w: 22.4, d: 11.4 } : null);
 
   // ---------- the little map: the whole city on one picture, it moves with you ----------
   map.drawMap = (size) => {

@@ -36,8 +36,8 @@ SD.HD = (function () {
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
-      uniforms: { uSun, uHaze, uSky, time }, side: THREE.BackSide, depthWrite: false, depthTest: false,
-      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 50.0, 1.0); }',
+      uniforms: { uSun, uHaze, uSky, time }, side: THREE.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 50.0, 1.0); gl_Position.z = gl_Position.w; }',
       fragmentShader: `varying vec3 vDir; uniform float time; ${NOISE} ${SKYFN}
         void main() {
           vec3 d = normalize(vDir), c = skyColor(d); float s = max(dot(d, uSun), 0.0);
@@ -55,7 +55,8 @@ SD.HD = (function () {
     { const W = 128, H = 64, px = new Uint16Array(W * H * 4), h = THREE.DataUtils.toHalfFloat, d = new THREE.Vector3(), c = new THREE.Color(), low = new THREE.Color(0.26, 0.25, 0.22), hz = uHaze.value, sk = uSky.value, deep = sk.clone().multiplyScalar(0.62), step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = ((i + 0.5) / W - 0.5) * Math.PI * 2, b = ((j + 0.5) / H - 0.5) * Math.PI; d.set(Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)); const up = Math.max(d.y, 0), s = Math.max(0, d.dot(SUN)), g = Math.pow(s, 7) * 0.16 + Math.pow(s, 90) * 0.35 + (s > 0.9985 ? 30 : 0); c.copy(hz).lerp(sk, 1 - Math.exp(-up * 3.6)).lerp(deep, step(0.35, 1, up)).lerp(low, step(0, -0.08, d.y)); px.set([h(c.r + g), h(c.g + g * 0.88), h(c.b + g * 0.66), h(1)], (j * W + i) * 4); }
       const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const p = new THREE.PMREMGenerator(renderer); api.env = p.fromEquirectangular(t).texture; p.dispose(); t.dispose(); }
-    dome.frustumCulled = false; dome.renderOrder = -100; scene.add(dome); scene.background = null; scene.fog = new THREE.Fog(HAZE, 1500, 5600);
+    dome.frustumCulled = false; dome.renderOrder = 0.05;      // first everything that stands up, then the sky, then the ground: so we never paint sky or ground that is hidden behind a house
+    scene.add(dome); scene.background = null; scene.fog = new THREE.Fog(HAZE, 1500, 5600);
     // the light: a warm strong sun, and soft blue light from the sky
     warm = new THREE.HemisphereLight('#bcd6f5', '#8f8672', 1.6); scene.add(warm);
     light = new THREE.DirectionalLight('#ffeed4', 4.1); light.castShadow = true; light.shadow.mapSize.set(SMALL ? 2048 : 4096, SMALL ? 2048 : 4096); light.shadow.bias = -0.0004; scene.add(light, light.target);
@@ -65,7 +66,7 @@ SD.HD = (function () {
   function update(renderer, dt, pos, high, moving) {
     time.value += dt; if (quality > 2) { return; }
     const R = Math.min(1500, Math.max(130, 90 + high * 1.5)), steps = Math.pow(1.35, Math.round(Math.log(R) / Math.log(1.35))); last.t += dt;
-    const go = Math.hypot(pos.x - last.x, pos.z - last.z); if (steps === last.r && go < steps * 0.07 && !(moving && last.t > 0.5)) return;
+    const go = Math.hypot(pos.x - last.x, pos.z - last.z); if (steps === last.r && go < steps * (quality ? 0.14 : 0.07) && !(moving && last.t > 0.5)) return;
     last.r = steps; last.t = 0; last.x = pos.x; last.z = pos.z;
     const c = light.shadow.camera, y = 0; light.target.position.set(pos.x, y, pos.z); light.position.copy(light.target.position).addScaledVector(SUN, 1900);
     c.left = c.bottom = -steps; c.right = c.top = steps; c.near = 200; c.far = 3600; c.updateProjectionMatrix(); light.shadow.normalBias = steps / 2048 * 1.4; light.shadow.radius = 1.6; renderer.shadowMap.needsUpdate = true;
@@ -112,6 +113,8 @@ SD.HD = (function () {
   // where the real grass is: a small picture for every square kilometer, all in one file (js/ground-map.js)
   let groundData = null, groundAsk = []; const ground = (d) => { groundData = d; const l = groundAsk; groundAsk = []; for (const f of l) f(); };
   function groundPic(id, f) { const go = () => { const t = groundData && groundData[id]; if (!t) return f(null); const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); createImageBitmap(new Blob([a], { type: 'image/webp' }), { imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).then(f, () => f(null)); }; if (groundData !== null) return go(); groundAsk.push(go); if (groundAsk.length > 1) return; const s = document.createElement('script'); s.src = 'js/ground-map.js'; s.onload = () => s.remove(); s.onerror = () => { s.remove(); ground(false); }; document.head.append(s); }
-  const api = { ground, groundPic, detail, SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null, cloudy: { value: 0 } };      // cloudy = are you in the shadow of a cloud? (0 to 1)
+  // The layers of the ground lie flat on top of each other, and we paint them last. FLOOR = push them a tiny bit down, so things that stand on them always win. around = the plain land around the city, with a hole where the city is
+  const FLOOR = { depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 }, around = (...sides) => new THREE.RingGeometry(Math.min(...sides.map(Math.abs)) * 0.96, 26000, 48, 8), under = (n) => 0.1 + (n + 21) * 0.001;
+  const api = { FLOOR, around, under, ground, groundPic, detail, SUN, HAZE, NOISE, SKYFN, uSun, uHaze, uSky, time, build, update, setQuality, water, photo, get, blank, texture, leafTexture, env: null, cloudy: { value: 0 } };      // cloudy = are you in the shadow of a cloud? (0 to 1)
   return api;
 })();

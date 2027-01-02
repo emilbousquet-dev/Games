@@ -6,6 +6,7 @@
 // ============================================================
 SD.buildLondon = function ({ map, U, add, mat, box, poly, target, addSolid }) {
   const DATA = SD.LONDON_MAP, UNIT = DATA.unit, P = SD.PLACES.filter((p) => p.map === 'london'), S = DATA.spots;
+  const { FLOOR, around, under } = SD.HD;
   map.half = 1500; map.follow = true; map.fog = [1500, 5600];
   const SEE = 5700, SEE_LANES = 2300, SEE_TREES = 2100;          // how far away we draw things (meters)
   const PADS = P.filter((p) => !p.y).map((p) => [p.x, p.z, p.r]);
@@ -46,15 +47,15 @@ SD.buildLondon = function ({ map, U, add, mat, box, poly, target, addSolid }) {
     }
 
     // ---------- the ground, painted in layers: stone, parks, streets, water ----------
-    const base = add(new THREE.CircleGeometry(26000, 40), mat('#a8b98c'), 0, 0, 0); base.rotation.x = -Math.PI / 2; base.renderOrder = -21;
-    const city = add(new THREE.PlaneGeometry(EA - WE, SO - NO), new THREE.MeshLambertMaterial({ color: COLORS.street, depthTest: false, depthWrite: false }), (EA + WE) / 2, 0, (NO + SO) / 2); city.rotation.x = -Math.PI / 2; city.renderOrder = -20; city.receiveShadow = true;
-    const layerMat = new THREE.MeshLambertMaterial({ vertexColors: true, depthTest: false, depthWrite: false }), flat = Object.fromEntries(['park', 'wood', 'square', 'lawn', 'water'].map((k) => [k, numbers(DATA[k])]));
+    const base = add(around(WE, EA, NO, SO), mat('#a8b98c'), 0, 0, 0); base.rotation.x = -Math.PI / 2; base.renderOrder = under(-21); Object.assign(base.material, FLOOR);
+    const city = add(new THREE.PlaneGeometry(EA - WE, SO - NO, 20, 20), new THREE.MeshLambertMaterial({ color: COLORS.street, ...FLOOR }), (EA + WE) / 2, 0, (NO + SO) / 2); city.rotation.x = -Math.PI / 2; city.renderOrder = under(-20); city.receiveShadow = true;
+    const layerMat = new THREE.MeshLambertMaterial({ vertexColors: true, ...FLOOR }), flat = Object.fromEntries(['park', 'wood', 'square', 'lawn', 'water'].map((k) => [k, numbers(DATA[k])]));
     const each = (d, f) => { for (let i = 0; i < d.length;) { const rings = []; let n = d[i++]; while (n--) { const k = d[i++], r = new Array(k * 2); for (let q = 0; q < k * 2; q++) r[q] = d[i++] * UNIT; rings.push(r); } f(rings); } };
     const waters = [];
     ['park', 'wood', 'square', 'lawn', 'water'].forEach((k, n) => {
       const pl = pile(), col = rgb(COLORS[k]);
       each(flat[k], (r) => { pl.top(r, 0, col); if (k === 'water') { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let q = 0; q < r[0].length; q += 2) { x0 = Math.min(x0, r[0][q]); x1 = Math.max(x1, r[0][q]); z0 = Math.min(z0, r[0][q + 1]); z1 = Math.max(z1, r[0][q + 1]); } waters.push({ r, x0, x1, z0, z1 }); } });
-      pl.mesh(layerMat).renderOrder = k === 'water' ? -12 : -19 + n;
+      pl.mesh(layerMat).renderOrder = under(k === 'water' ? -12 : -19 + n);
     });
     // is this spot water? We paint small squares of the map (1 km each) and look at the color
     const wetTiles = new Map(), WT = 1000, WN = 250;
@@ -107,9 +108,9 @@ SD.buildLondon = function ({ map, U, add, mat, box, poly, target, addSolid }) {
         } else { for (const g of h.rings) walls(g, h.y0, h.y1, lo, w); pl.top(h.rings, h.y1, top); }
         if (h.y0 > 2) pl.top(h.rings, h.y0, lo, null, true);
       }
-      t.mesh = pl.mesh(houseMat, true); const k = pile(), col = rgb(COLORS.big); for (const i of t.big) k.line(roads.big, i + 2, roads.big[i + 1], roads.big[i] / 10, col); t.road = k.mesh(layerMat); t.road.renderOrder = -14;
+      t.mesh = pl.mesh(houseMat, true); const k = pile(), col = rgb(COLORS.big); for (const i of t.big) k.line(roads.big, i + 2, roads.big[i + 1], roads.big[i] / 10, col); t.road = k.mesh(layerMat); t.road.renderOrder = under(-14);
     }
-    const makeLanes = (t) => { const k = pile(), col = rgb(COLORS.road); for (const i of t.small) k.line(roads.small, i + 2, roads.small[i + 1], roads.small[i] / 10, col); t.lane = k.mesh(layerMat); t.lane.renderOrder = -15; };
+    const makeLanes = (t) => { const k = pile(), col = rgb(COLORS.road); for (const i of t.small) k.line(roads.small, i + 2, roads.small[i + 1], roads.small[i] / 10, col); t.lane = k.mesh(layerMat); t.lane.renderOrder = under(-15); };
     const lose = (t, ...names) => { for (const k of names) if (t[k]) { map.group.remove(t[k]); t[k].geometry.dispose(); t[k] = null; } };
 
     // ---------- trees, in squares of 500 m ----------

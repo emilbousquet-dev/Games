@@ -38,7 +38,10 @@
   /* crashed: everything turns grey */
   #view { transition: filter .15s; } body[data-state="splat"] #view { filter: grayscale(.9) contrast(1.08) brightness(.82); transition: filter .7s .45s; }
   #wasted { position: absolute; left: 0; right: 0; top: 12%; padding: 14px 12px 18px; text-align: center; background: linear-gradient(90deg, transparent, rgba(10,12,18,.72) 25%, rgba(10,12,18,.72) 75%, transparent); opacity: 0; visibility: hidden; }
-  #wasted b { display: block; font: 400 clamp(56px, 15vw, 132px)/1 var(--big); letter-spacing: .04em; color: #e5403a; text-transform: uppercase; } #wasted span { font-size: clamp(17px, 3.4vw, 24px); font-weight: 900; }
+  #talk { position: absolute; left: 50%; bottom: 23%; transform: translate(-50%, 10px); padding: 9px 20px 11px; border-radius: 22px; background: #fff; color: #17202c; font-weight: 900; font-size: clamp(18px, 3.4vw, 26px); opacity: 0; transition: opacity .15s, transform .15s; box-shadow: 0 3px 14px rgba(0,0,0,.3); } #talk.on { opacity: 1; transform: translate(-50%, 0); } #talk::before { content: 'Pilot'; display: block; font-size: 12px; letter-spacing: .06em; color: #d8261c; } #talk[data-who="you"]::before { content: 'You'; color: #0b7285; }
+  #oof { position: absolute; left: 50%; top: 24%; font: 400 clamp(64px, 17vw, 150px)/1 var(--big); color: #ffd21f; -webkit-text-stroke: .05em #17202c; paint-order: stroke fill; text-shadow: .05em .07em 0 #17202c; opacity: 0; transform: translate(-50%, -50%); pointer-events: none; }
+  #oof.on { animation: oof 1.5s ease-out; } @keyframes oof { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-14deg) scale(.3); } 10% { opacity: 1; transform: translate(-50%, -50%) rotate(-7deg) scale(1.25); } 20% { transform: translate(-50%, -50%) rotate(-9deg) scale(1); } 75% { opacity: 1; transform: translate(-50%, -54%) rotate(-7deg) scale(1.02); } 100% { opacity: 0; transform: translate(-50%, -75%) rotate(-5deg) scale(1.02); } }
+  #wasted b { display: block; font: 400 clamp(56px, 15vw, 132px)/1 var(--big); letter-spacing: .04em; color: #e5403a; text-transform: uppercase; } #wasted span { font-size: clamp(17px, 3.4vw, 24px); font-weight: 900; } #wasted em { display: block; margin: 6px auto 0; max-width: 34em; padding: 0 14px; font: 700 clamp(15px, 2.7vw, 20px)/1.35 var(--text, inherit); font-family: inherit; color: #ffe27a; }
   body[data-state="splat"] #wasted { visibility: visible; animation: wasted 3.4s .75s ease-out forwards; } @keyframes wasted { 0% { opacity: 0; transform: scale(1.35); } 9% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1.06); } }
   body[data-state="splat"] #bar, body[data-state="splat"] .side p, body[data-state="splat"] #tMenu, body[data-state="splat"] #tView { visibility: hidden; }
   #arrow { position: absolute; width: 58px; height: 58px; } #arrow path { fill: currentColor; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
@@ -68,6 +71,7 @@
   .in { margin: auto 0; padding: 26px clamp(16px, 5vw, 64px); width: min(620px, 100%); }
   h1 { font: 400 clamp(58px, 12vw, 104px)/.9 var(--big); margin: 0 0 10px; } .in p { margin: 0 0 16px; font-size: 18px; max-width: 34em; }
   #play { background: var(--pink); font: 400 32px/1 var(--big); padding: 17px 42px; border-radius: 20px; box-shadow: 0 7px 0 #b5146b; } #play:active { transform: translateY(5px); box-shadow: 0 2px 0 #b5146b; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; } #gfx { background: #fff; color: var(--ink); font-weight: 900; font-size: 17px; min-height: 48px; padding: 10px 18px; border-radius: 14px; }
   .in h2 { font: 400 22px/1 var(--big); margin: 26px 0 10px; display: flex; justify-content: space-between; } .in h2 span { color: var(--gold); }
   #jumps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   #jumps button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 50px; padding: 8px 14px; background: #fff; color: var(--ink); border-radius: 14px; border-bottom: 6px solid var(--c); text-align: left; font-weight: 900; }
@@ -76,7 +80,7 @@
   details { margin-top: 18px; font-size: 14px; max-width: 34em; } summary { cursor: pointer; min-height: 32px; } details p { font-size: 14px; } a { color: #ffe27a; }
   .keys { margin-top: 20px !important; font-size: 16px !important; line-height: 2.1; } .touch .keys, .thumbs { display: none; } .padkeys { font-size: 16px !important; line-height: 2.1; } .padkeys b { color: var(--gold); } .touch .thumbs { display: block; margin-top: 20px; }
   @media (max-width: 560px) { #msg { left: 16px; right: 126px; top: 84px; font-size: 32px; } .side, #map { width: 104px; } #map { height: 104px; } .side p { font-size: 36px; } .touch #tMenu { top: 170px; } .touch #tView { top: 220px; } #jumps button { padding: 7px 10px; } #jumps svg { width: 17px; height: 17px; } #menu { background: rgba(16,58,122,.72); } }
-  @media (max-height: 480px) { #card { top: 8px; padding: 10px 18px 12px; } #card ul { margin: 2px 0; } #card svg { width: 26px; height: 26px; } #cTotal { font-size: 34px; } #bar { top: 30%; } #wasted { top: 0; padding: 8px 12px 10px; } #wasted b { font-size: 62px; } #wasted span { font-size: 17px; } }
+  @media (max-height: 480px) { #card { top: 8px; padding: 10px 18px 12px; } #card ul { margin: 2px 0; } #card svg { width: 26px; height: 26px; } #cTotal { font-size: 34px; } #bar { top: 30%; } #wasted { top: 0; padding: 8px 12px 10px; } #wasted b { font-size: 62px; } #wasted span { font-size: 17px; } #wasted em { font-size: 14px; margin-top: 2px; } }
   /* a phone on its side: everything next to each other, so no button is on top of another one */
   @media (max-height: 480px) and (min-width: 561px) {
     .touch .side, .touch #map { width: 92px; } .touch #map { height: 92px; } .touch .side p { font-size: 32px; } .touch #msg { left: 200px; right: 200px; top: 14%; font-size: clamp(26px, 5vw, 40px); } .touch #small { font-size: 15px; }
@@ -94,7 +98,9 @@
   <div id="bar"><div id="needle"></div><div id="high"></div></div>
   <div id="msg" role="status"><span id="say"></span><span id="small"></span></div>
   <div id="count"></div><div id="pop"></div>
-  <div id="wasted"><b>Wasted</b><span id="why"></span></div>
+  <div id="wasted"><b>Wasted</b><span id="why"></span><em id="joke"></em></div>
+  <div id="talk"></div>
+  <div id="oof">OOF!</div>
   <div id="warn">Open your parachute!</div>
   <svg id="arrow" viewBox="0 0 40 40" hidden><path d="M20 4l14 26-14-7-14 7z"/></svg>
   <div id="hint"></div>
@@ -112,7 +118,7 @@
 <div id="menu"><div class="in">
   <h1>Sky Drop</h1>
   <p>Dive through the gold rings, open your parachute, follow the pink rings and land on the target.</p>
-  <button type="button" id="play" disabled>Loading…</button>
+  <div class="row"><button type="button" id="play" disabled>Loading…</button><button type="button" id="gfx">Graphics: Auto</button></div>
   <h2>Pick a jump <span id="allStars"></span></h2>
   <div id="jumps"></div>
   <p class="keys"><kbd>A D</kbd>turn &nbsp; <kbd>W</kbd>forward &nbsp; <kbd>S</kbd>brake &nbsp; <kbd>Shift</kbd>dive &nbsp; <kbd>Space</kbd>jump and parachute<br>The arrow keys work too. <kbd>R</kbd>again &nbsp; <kbd>N</kbd>next &nbsp; <kbd>M</kbd>sound &nbsp; <kbd>P</kbd>menu<br><kbd>V</kbd>first person &nbsp; <kbd>Q E</kbd>or drag the mouse: turn the camera &nbsp; <kbd>C</kbd>camera behind you</p>
@@ -129,6 +135,7 @@
 
 <script src="../lib/three.min.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/jokes.js"></script>
 <script src="js/hd.js"></script>
 <script src="js/people.js"></script>
 <script src="js/people/moves.js"></script>
@@ -144,9 +151,11 @@
 <script src="js/traffic.js"></script>
 <script src="js/streets.js"></script>
 <script src="js/monuments.js"></script>
+<script src="js/facade.js"></script>
 <script src="js/paris.js"></script>
 <script src="js/london-map.js"></script>
 <script src="js/london.js"></script>
+<script src="js/plane.js"></script>
 <script src="js/player.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/birds.js"></script>

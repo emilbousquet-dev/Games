@@ -2,12 +2,13 @@
 //  SKY DROP: CRASH EFFECTS
 //  Dust, flying stones, cracks in the ground, dizzy stars, a big splash with bubbles,
 //  cars that get flat (with flying glass, a wheel that rolls away and smoke), and leaves when a tree catches you.
+//  And you leave a hole in the shape of your body: in the ground, in a wall or in the roof of a car!
 //  (How your body moves in a crash is in player.js)
 // ============================================================
 SD.Crash = (function () {
   const U = SD.U, R = Math.random, MAX = 260;
   let puffs, data, tint, spin, stones, cracks, stars, rings = [], bits = [], rocks = [], t = 0, on = false, now = null, glug = 0;
-  let loose, parts = [], branch, wheel, roll = null, wrecks = {}, wreck = null, puffT = 0, shaking = null;
+  let seats, loose, parts = [], branch, wheel, roll = null, wrecks = {}, wreck = null, puffT = 0, shaking = null;
   const ob = new THREE.Object3D(), v = new THREE.Vector3();
 
   // cracks: lines that go out from the middle and split
@@ -42,13 +43,54 @@ SD.Crash = (function () {
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.renderOrder = 0.3; m.visible = false; scene.add(m); rings.push(m); }
   }
 
+  // ---------- the hole: it has the shape of your body ----------
+  // First we paint you and the inside of the hole, then an invisible lid. The ground is painted later, and it can't paint over the lid: so you look into the ground.
+  const N_ = 72, SIZE = 2.88, CELL = SIZE / N_, field = new Float32Array((N_ + 1) * (N_ + 1)), holeMap = new THREE.DataTexture(new Uint8Array((N_ + 1) * (N_ + 1)), N_ + 1, N_ + 1, THREE.RedFormat), holeIn = { holeMap: { value: holeMap }, holeAt: { value: new THREE.Vector4() }, holeLow: { value: 0 } }; holeMap.magFilter = holeMap.minFilter = THREE.LinearFilter; holeMap.unpackAlignment = 1;
+  let hole, lid, holeTint;
+  function buildHole(scene) {
+    holeTint = { top: { value: new THREE.Color('#77736a') }, deep: { value: new THREE.Color('#5a4630') }, far: { value: 1 } };
+    const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { topK: holeTint.top, deepK: holeTint.deep, farK: holeTint.far }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vH; uniform vec3 topK, deepK; uniform float farK; ${SD.HD.NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\n float q = -vH.z, n_ = vnoise(vH.xy * 9.0 + q * 7.0) * 0.6 + vnoise(vH.xy * 31.0 + q * 23.0) * 0.4; diffuseColor.rgb = mix(topK, deepK, smoothstep(0.05, 0.11, q + n_ * 0.05)) * (0.55 + 0.8 * n_) * (1.0 - 0.72 * smoothstep(0.0, farK, q));`); };
+    hole = new THREE.Mesh(new THREE.BufferGeometry(), m); lid = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 }));
+    hole.renderOrder = -2.5; lid.renderOrder = -2; for (const o of [hole, lid]) { o.frustumCulled = false; o.visible = false; o.matrixAutoUpdate = false; scene.add(o); }
+  }
+  const sdf = (u, v) => { const a = U.clamp((u + SIZE / 2) / CELL, 0, N_ - 0.001), b = U.clamp((v + SIZE / 2) / CELL, 0, N_ - 0.001), i = Math.floor(a), j = Math.floor(b), f = a - i, e = b - j, k = j * (N_ + 1) + i; return (field[k] * (1 - f) + field[k + 1] * f) * (1 - e) + (field[k + N_ + 1] * (1 - f) + field[k + N_ + 2] * f) * e; };
+  // measure for every spot how far it is from your body. lines = the outline (null = a round hole), A, B = the directions on the surface
+  function shapeOf(lines, at, A, B, rough) {
+    const S = (lines || []).map((l) => [(l[0] - at.x) * A.x + (l[1] - at.y) * A.y + (l[2] - at.z) * A.z, (l[0] - at.x) * B.x + (l[1] - at.y) * B.y + (l[2] - at.z) * B.z, l[3], (l[4] - at.x) * A.x + (l[5] - at.y) * A.y + (l[6] - at.z) * A.z, (l[4] - at.x) * B.x + (l[5] - at.y) * B.y + (l[6] - at.z) * B.z, l[7]]), px = holeMap.image.data, w = R() * 9;
+    for (let j = 0; j <= N_; j++) for (let i = 0; i <= N_; i++) {
+      const u = i * CELL - SIZE / 2, v_ = j * CELL - SIZE / 2; let d = lines ? 9 : Math.hypot(u, v_) - 0.33; for (const [a, b, r, c, e, s] of S) { const ex = c - a, ey = e - b, k = U.clamp(((u - a) * ex + (v_ - b) * ey) / (ex * ex + ey * ey || 1), 0, 1); d = Math.min(d, Math.hypot(u - a - ex * k, v_ - b - ey * k) - r - (s - r) * k); }
+      d += -0.015 + (Math.sin(u * 23 + w) * Math.sin(v_ * 19 + w * 2) + Math.sin(u * 47 + v_ * 31)) * rough; if (!i || !j || i === N_ || j === N_) d = Math.max(d, 0.05); const q = j * (N_ + 1) + i; field[q] = d; px[q] = U.clamp(Math.round(128 + d * 250), 0, 255);
+    }
+    holeMap.needsUpdate = true;
+  }
+  function dig(at, A, B, N, deep, top, low) {       // build the walls and the floor of the hole, and the lid
+    const wallP = [], lidP = [], e = SIZE / 2; for (let j = 0; j < N_; j++) for (let i = 0; i < N_; i++) {
+      const k = j * (N_ + 1) + i, c = [[i, j, field[k]], [i + 1, j, field[k + 1]], [i + 1, j + 1, field[k + N_ + 2]], [i, j + 1, field[k + N_ + 1]]], p = [], cut = []; if (c.every((q) => q[2] >= 0)) continue;
+      for (let q = 0; q < 4; q++) { const a = c[q], b = c[(q + 1) % 4]; if (a[2] < 0) p.push([a[0] * CELL - e, a[1] * CELL - e]); if ((a[2] < 0) !== (b[2] < 0)) { const t_ = a[2] / (a[2] - b[2]), x = [(a[0] + (b[0] - a[0]) * t_) * CELL - e, (a[1] + (b[1] - a[1]) * t_) * CELL - e]; p.push(x); cut.push(x); } }
+      for (let q = 2; q < p.length; q++) lidP.push(...p[0], 0, ...p[q - 1], 0, ...p[q], 0); for (let q = 0; q + 1 < cut.length; q += 2) { const [a, b] = [cut[q], cut[q + 1]]; wallP.push(...a, 0.03, ...b, 0.03, ...b, -deep, ...a, 0.03, ...b, -deep, ...a, -deep); }
+    }
+    wallP.push(-e, -e, -deep, e, -e, -deep, e, e, -deep, -e, -e, -deep, e, e, -deep, -e, e, -deep);
+    for (const [o, p] of [[hole, wallP], [lid, lidP]]) { o.geometry.dispose(); o.geometry = new THREE.BufferGeometry(); o.geometry.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.geometry.computeVertexNormals(); o.visible = true; }
+    holeTint.top.value.set(top); holeTint.deep.value.set(low); holeTint.far.value = deep * 1.15; hole.matrix.makeBasis(A, B, N).setPosition(at); lid.matrix.makeBasis(A, B, N).setPosition(v.copy(at).addScaledVector(N, 0.035)); hole.matrixWorldNeedsUpdate = lid.matrixWorldNeedsUpdate = true;
+  }
+  function slope(x, y, z) { const f = (a, b) => SD.World.floorAt(x + a, z + b, y + 1).y, e = 0.6, n = new THREE.Vector3(f(-e, 0) - f(e, 0), e * 2, f(0, -e) - f(0, e)); if (Math.hypot(n.x, n.z) > 2.2) n.set(0, 1, 0); return n.normalize(); }
+  function holeInGround(p, y, head) {
+    const N = slope(p.x, y, p.z), A = new THREE.Vector3(1, 0, 0).addScaledVector(N, -N.x).normalize(), B = new THREE.Vector3().crossVectors(N, A), at = new THREE.Vector3(p.x, y, p.z), what = SD.World.nameOf(p, { kind: 'belly' }), soil = what === 'grass';
+    SD.World.bare([p.x, p.z, 1.35]); shapeOf(head ? null : SD.Player.outline(false), at, A, B, head ? 0.022 : 0.007); dig(at, A, B, N, head ? 1.3 : 0.44, soil ? '#5c6a34' : what === 'roof' ? '#8b959c' : '#77736a', soil || what !== 'roof' ? '#5f4a33' : '#6b4a3a');
+  }
+  function holeInWall(p, w) {
+    const N = new THREE.Vector3(w.x, 0, w.z), B = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3().crossVectors(B, N), at = new THREE.Vector3(p.x - w.x * 0.24, p.y + 1.1, p.z - w.z * 0.24); shapeOf(SD.Player.outline(true), at, A, B, 0.009); dig(at, A, B, N, 0.5, '#cbbd9c', '#8a5a42');
+  }
+
   // ---------- a flat car ----------
   // We take the normal car and push its roof down where you hit it. The painter still looks at the old shape, so the doors and windows stay in the right place.
   function buildWrecks(scene, shapes) {
+    buildHole(scene); seats = new THREE.Group(); const dark_ = new THREE.MeshLambertMaterial({ color: '#34353b' }), cloth = new THREE.MeshLambertMaterial({ color: '#55504a' }); seats.parts = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), i ? cloth : dark_); seats.add(m); return m; }); seats.visible = false; scene.add(seats);
     for (const [id, c] of Object.entries(shapes.cars)) {
       const g = c.shapes[0].clone(), n = g.attributes.position.count, m = c.paint.clone(); g.setAttribute('bent', new THREE.BufferAttribute(new Float32Array(g.attributes.position.array), 3)); g.setAttribute('bentN', new THREE.BufferAttribute(new Float32Array(g.attributes.normal.array), 3));
-      m.side = THREE.DoubleSide; m.onBeforeCompile = (s) => { c.paint.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('attribute vec4 extra;', 'attribute vec4 extra; attribute vec3 bent, bentN;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = bentN;').replace('vE = extra;', 'transformed = bent; vE = extra;').replace('instanceMatrix * vec4(position, 1.0)', 'instanceMatrix * vec4(bent, 1.0)');
-        s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb = k;', 'float dirt_ = vnoise(p.zy * 3.0 + p.x * 2.0), crack_ = smoothstep(0.06, 0.0, abs(vnoise(p.zy * 7.0 + p.xx * 5.0) - 0.5)); k = mix(k, vec3(0.5, 0.55, 0.58), crack_ * shiny * 0.7) * (0.55 + 0.5 * dirt_); shiny *= 0.25; clear_ *= 0.45; diffuseColor.rgb = k;'); };
+      m.side = THREE.DoubleSide; m.onBeforeCompile = (s) => { c.paint.onBeforeCompile(s); Object.assign(s.uniforms, holeIn); s.vertexShader = s.vertexShader.replace('attribute vec4 extra;', 'attribute vec4 extra; attribute vec3 bent, bentN;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = bentN;').replace('vE = extra;', 'transformed = bent; vE = extra;').replace('instanceMatrix * vec4(position, 1.0)', 'instanceMatrix * vec4(bent, 1.0)');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D holeMap; uniform vec4 holeAt; uniform float holeLow;').replace('diffuseColor.rgb = k;', 'vec2 o_ = p.xz - holeAt.xy; o_ = vec2(o_.x * holeAt.w + o_.y * holeAt.z, o_.x * holeAt.z - o_.y * holeAt.w); float gap_ = p.y > holeLow ? (texture2D(holeMap, (o_ / 2.88 + 0.5) * 0.9863013698630136 + 0.00684931506849315).r * 255.0 - 128.0) / 250.0 + (vnoise(p.xz * 26.0) - 0.5) * 0.05 : 1.0; if (gap_ < 0.0) discard; if (!gl_FrontFacing) { k *= 0.16; shiny = 0.0; } k = mix(k, vec3(0.62, 0.64, 0.66), (1.0 - smoothstep(0.012, 0.03, gap_)) * 0.9); float dirt_ = vnoise(p.zy * 3.0 + p.x * 2.0), crack_ = smoothstep(0.06, 0.0, abs(vnoise(p.zy * 7.0 + p.xx * 5.0) - 0.5)); k = mix(k, vec3(0.5, 0.55, 0.58), crack_ * shiny * 0.7) * (0.55 + 0.5 * dirt_); shiny *= 0.25; clear_ *= 0.45; diffuseColor.rgb = k;'); };
       const o = new THREE.InstancedMesh(g, m, 1); o.setMatrixAt(0, new THREE.Matrix4()); o.setColorAt(0, new THREE.Color('#ffffff')); o.visible = false; o.frustumCulled = false; o.receiveShadow = true; scene.add(o); wrecks[id] = { o, g, n, c };
     }
     // everything that flies around: glass, pieces of metal, leaves
@@ -59,13 +101,16 @@ SD.Crash = (function () {
   const tintOf = (q) => q.c || (q.c = new THREE.Color(q.color));
   const noise3 = (x, y, z) => { const s = Math.sin(Math.round(x * 50) * 12.9898 + Math.round(y * 50) * 78.233 + Math.round(z * 50) * 37.719) * 43758.5453; return s - Math.floor(s) - 0.5; }, step_ = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
   function crush(hit, low) {
-    const w = wrecks[hit.type], { o, g, n, c } = w, p = g.attributes.position, e = g.attributes.extra, N = g.attributes.normal, B = g.attributes.bent, M = g.attributes.bentN, ix = hit.ix, iz = hit.iz, side = ix > 0 ? 1 : -1, axle = Math.abs(c.axle[0] - iz) < Math.abs(c.axle[1] - iz) ? c.axle[0] : c.axle[1];
+    const w = wrecks[hit.type], { o, g, n, c } = w, p = g.attributes.position, e = g.attributes.extra, N = g.attributes.normal, B = g.attributes.bent, M = g.attributes.bentN, ix = hit.ix, iz = hit.iz, side = ix > 0 ? 1 : -1, Ct = Math.cos(hit.turn), St = Math.sin(hit.turn), axle = Math.abs(c.axle[0] - iz) < Math.abs(c.axle[1] - iz) ? c.axle[0] : c.axle[1];
     for (let i = 0; i < n; i++) {
       let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       if (e.getX(i) === 1) { if (Math.sign(x) === side && Math.abs(z - axle) < c.wheel + 0.01) B.setXYZ(i, x - side * 0.3, c.wheel, axle); else B.setXYZ(i, x + Math.sign(x) * (0.10 + (y - c.wheel) * -0.35), y * 0.94, z); continue; }       // (one wheel is gone: it rolls away)
       const d = Math.hypot((z - iz) / 1.2, (x - ix) / 0.95), k = 1 - step_(0.55, 1.75, d), h = Math.max(0, y - low) / Math.max(0.1, c.H - low), r = noise3(x, y, z), q = noise3(z, x, y), far = Math.min(1, Math.abs(z - iz) / 2.4);
-      const Y = y > low ? low + (y - low) * (1 - k * 0.90) * (1 - 0.10 * (1 - k)) : y; x += Math.sign(x) * k * 0.20 * (0.5 + Math.min(1, y)) + r * 0.09 * (0.35 + k); z += q * 0.11 * (0.35 + k); B.setXYZ(i, x, Y + noise3(y, z, x) * 0.10 * (0.3 + k) * (y > 0.35 ? 1 : 0) + far * far * 0.10 * (y > 0.3 ? 1 : 0.4) - 0.05 * k, z);
+      const ox = x - ix, oz = z - iz, gap_ = sdf(ox * Ct + oz * St, ox * St - oz * Ct), lip = y > low + 0.1 ? Math.max(0, 0.34 - gap_) * 0.55 : 0, Y = y > low ? low + (y - low) * (1 - k * 0.42) * (1 - 0.10 * (1 - k)) - Math.min(lip, 0.2) : y; x += Math.sign(x) * k * 0.20 * (0.5 + Math.min(1, y)) + r * 0.09 * (0.35 + k); z += q * 0.11 * (0.35 + k); B.setXYZ(i, x, Y + noise3(y, z, x) * 0.10 * (0.3 + k) * (y > 0.35 ? 1 : 0) + far * far * 0.10 * (y > 0.3 ? 1 : 0.4) - 0.05 * k, z);
     }
+    holeIn.holeAt.value.set(ix, iz, St, Ct); holeIn.holeLow.value = low + 0.05;
+    // the inside: a dark floor and seats
+    { const W = c.W - 0.34, L = c.L - 1.9, M_ = seats.parts, set = (m, x, y0, y1, z, w_, l) => { m.position.set(x, (y0 + y1) / 2, z); m.scale.set(w_, y1 - y0, l); }; set(M_[0], 0, 0.22, 0.27, 0, W, L); const top = Math.max(0.42, low - 0.06); let q = 1; for (const z of [0.25, -0.75]) for (const s of [1, -1]) { set(M_[q++], s * W * 0.24, 0.27, top, z, W * 0.40, 0.48); set(M_[q++], s * W * 0.24, 0.27, top + 0.42, z - 0.32, W * 0.40, 0.14); } seats.position.set(hit.x, hit.y, hit.z); seats.rotation.y = hit.turn; seats.visible = true; }
     B.needsUpdate = true; const shape = new THREE.BufferGeometry(); shape.setAttribute('position', B); shape.setIndex(g.index); shape.computeVertexNormals(); M.array.set(shape.attributes.normal.array); for (let i = 0; i < n; i++) if (e.getX(i) === 1) M.setXYZ(i, N.getX(i), N.getY(i), N.getZ(i)); M.needsUpdate = true;
     o.setColorAt(0, hit.color); o.instanceColor.needsUpdate = true; o.position.set(hit.x, hit.y, hit.z); o.rotation.y = hit.turn; o.scale.set(1, 1, 1); o.visible = true; wreck = { ...w, hit, low, spot: new THREE.Vector3() };
     const s = Math.sin(hit.turn), k = Math.cos(hit.turn), at = (x, z) => [hit.x + x * k + z * s, hit.z - x * s + z * k], top = hit.y + low + 0.3; wreck.at = at;
@@ -77,7 +122,7 @@ SD.Crash = (function () {
   }
   // ---------- a tree catches you: leaves fly everywhere, and the tree shakes ----------
   function treeHit(e, p) {
-    reset(); on = true; t = 0; now = { kind: 'tree', x: p.x, y: e.tree.y, z: p.z, wet: false, wave: 0 }; const many = e.chute ? 34 : 90, k = new THREE.Color(e.tree.color), h = {}; k.getHSL(h);
+    reset(); on = true; t = 0; now = { kind: 'tree', x: p.x, y: e.tree.y, z: p.z, wet: false, wave: 0, leaf: e.tree.color }; const many = e.chute ? 34 : 90, k = new THREE.Color(e.tree.color), h = {}; k.getHSL(h);
     for (let i = 0; i < many; i++) { const a = R() * 6.283, v_ = (e.chute ? 1.5 : 3.5) * R(); parts.push({ kind: 'leaf', x: p.x + (R() - 0.5) * 2, y: p.y + (R() - 0.2) * 3, z: p.z + (R() - 0.5) * 2, vx: Math.cos(a) * v_, vy: 1 + R() * (e.chute ? 2 : 5), vz: Math.sin(a) * v_, sx: 0.07 + R() * 0.09, sy: 0.006, sz: 0.05 + R() * 0.06, g: 3.2, drag: 2.3, floor: e.tree.y, wave: R() * 6, color: '#' + k.setHSL(h.h + (R() - 0.5) * 0.05, h.s, h.l * (0.7 + R() * 0.7)).getHexString() }); }
     const q = e.hang, len = Math.hypot(q.x - e.tree.x, q.z - e.tree.z) + 0.9, y0 = q.hang - 1.1; branch.position.set(e.tree.x, y0, e.tree.z); branch.lookAt(q.x + q.ox * 0.9, q.hang + 0.18, q.z + q.oz * 0.9); branch.children[0].scale.z = len; branch.twigs.forEach((w, i) => w.position.set(0, 0, len * (0.66 + i * 0.1))); branch.visible = true;
     shaking = { t: 0, hard: e.chute ? 0.5 : 1, a: Math.atan2(p.x - e.tree.x, p.z - e.tree.z), x: e.tree.x, y: e.tree.y, z: e.tree.z, all: e.tree.meshes.map(([m, i]) => { const old = new THREE.Matrix4(); m.getMatrixAt(i, old); return { m, i, old }; }) };
@@ -87,6 +132,12 @@ SD.Crash = (function () {
     const s = shaking; if (!s) return; s.t += dt; const over = s.t > 4, a = over ? 0 : (Math.sin(s.t * 9) * 0.085 + 0.05) * s.hard * Math.exp(-s.t * 1.25); mS.makeRotationAxis(ax.set(Math.cos(s.a), 0, -Math.sin(s.a)), a); mT.makeTranslation(s.x, s.y, s.z).multiply(mS).multiply(mS.makeTranslation(-s.x, -s.y, -s.z));
     for (const q of s.all) { if (!q.m.parent) continue; q.m.setMatrixAt(q.i, over ? q.old : mS.multiplyMatrices(mT, q.old)); q.m.instanceMatrix.updateRange.offset = q.i * 16; q.m.instanceMatrix.updateRange.count = 16; q.m.instanceMatrix.needsUpdate = true; } if (over) shaking = null;
   }
+  // you fall out of the tree: the branch breaks, and more leaves come down
+  function snap(p) {
+    branch.visible = false; const c = now ? new THREE.Color(now.leaf) : new THREE.Color('#6f8a42'), h = {}; c.getHSL(h);
+    for (let i = 0; i < 46 && parts.length < 148; i++) { const wood = i < 9, a = R() * 6.283, v_ = R() * 2.4; parts.push({ kind: 'leaf', x: p.x + (R() - 0.5) * 1.6, y: p.y + R() * 2, z: p.z + (R() - 0.5) * 1.6, vx: Math.cos(a) * v_, vy: R() * 2, vz: Math.sin(a) * v_, sx: wood ? 0.3 + R() * 0.5 : 0.07 + R() * 0.09, sy: wood ? 0.03 : 0.006, sz: wood ? 0.03 : 0.05 + R() * 0.06, g: wood ? 13 : 3.2, drag: wood ? 0.3 : 2.3, floor: now ? now.y : 0, wave: R() * 6, color: wood ? '#5f4630' : '#' + c.setHSL(h.h + (R() - 0.5) * 0.05, h.s, h.l * (0.7 + R() * 0.7)).getHexString() }); }
+  }
+  function oof(e, p) { if (!now) return; now.x = p.x; now.y = e.floor; now.z = p.z; if (e.water) splash(p.x, e.floor, p.z, 0.6); else dust(p.x, e.floor, p.z, 22, 3.2, 0.8, 0.5); now.down = t; now.kind = 'oof'; }
   function stillTree() { if (!shaking) return; shaking.t = 99; shakeTree(0); }
 
   const bit = (o) => { if (bits.length < MAX) bits.push({ t: 0, drag: 3, g: 0, spin: R() * 6.3, turn: (R() - 0.5) * 1.5, grow: 1, water: 0, ...o }); };
@@ -105,13 +156,13 @@ SD.Crash = (function () {
   function start(e, p) {
     reset(); on = true; t = 0; now = { kind: e.kind, x: p.x, y: e.floor, z: p.z, wet: false, wave: 0 };
     if (e.kind === 'water') splash(p.x, e.floor, p.z, 1);
-    else if (e.kind === 'car') { crush(e.car, SD.Player.crash.low); now.y = e.floor; }
-    else if (e.kind === 'wall') dust(p.x, p.y + 1, p.z, 16, 2.2, 1.5, 0.5);
-    else { crackAt(p.x, e.floor, p.z, e.kind === 'head' ? 4.2 : 3.4); dust(p.x, e.floor, p.z, e.kind === 'head' ? 54 : 44, e.kind === 'head' ? 6 : 8, e.kind === 'head' ? 3.5 : 1.6, e.kind === 'head' ? 1 : 0.85); throwStones(p.x, e.floor, p.z, e.kind === 'head' ? 30 : 14, e.kind === 'head' ? 3.4 : 2.2); }
+    else if (e.kind === 'car') { const at = new THREE.Vector3(p.x, p.y, p.z), q = SD.Player.pos; shapeOf(e.head ? null : SD.Player.outline(false), at, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), 0.004); crush(e.car, SD.Player.crash.low); now.y = e.floor; }
+    else if (e.kind === 'wall') { dust(p.x, p.y + 1, p.z, 26, 2.6, 1.5, 0.6); const w = SD.Player.crash.wall; if (w && w.flat) { holeInWall(p, w); throwStones(p.x + w.x * 0.3, p.y + 1, p.z + w.z * 0.3, 22, 2.4); } }
+    else { holeInGround(p, e.floor, e.kind === 'head'); crackAt(p.x, e.floor, p.z, e.kind === 'head' ? 4.2 : 3.4); dust(p.x, e.floor, p.z, e.kind === 'head' ? 54 : 44, e.kind === 'head' ? 6 : 8, e.kind === 'head' ? 3.5 : 1.6, e.kind === 'head' ? 1 : 0.85); throwStones(p.x, e.floor, p.z, e.kind === 'head' ? 30 : 14, e.kind === 'head' ? 3.4 : 2.2); }
   }
   // after a wall: you fall down and hit the street (or the water)
   function thud(e, p) { now.x = p.x; now.y = e.floor; now.z = p.z; if (e.water) splash(p.x, e.floor, p.z, 0.8); else { crackAt(p.x, e.floor, p.z, 3); dust(p.x, e.floor, p.z, 30, 5, 1.2, 0.7); throwStones(p.x, e.floor, p.z, 8, 1.8); } now.down = t; }
-  function reset() { stillTree(); on = false; now = null; bits = []; rocks = []; parts = []; roll = null; if (wreck) wreck.o.visible = false; wreck = null; for (const m of [puffs, stones, cracks, stars, loose, wheel, branch, ...rings]) if (m) m.visible = false; }
+  function reset() { stillTree(); on = false; now = null; bits = []; rocks = []; parts = []; roll = null; if (wreck) wreck.o.visible = false; wreck = null; SD.World.bare(null); for (const m of [hole, lid, seats, puffs, stones, cracks, stars, loose, wheel, branch, ...rings]) if (m) m.visible = false; }
 
   function update(dt, cam) {
     if (!on) return; t += dt; const P = SD.Player;
@@ -137,9 +188,9 @@ SD.Crash = (function () {
     for (const r of rocks) { if (r.still) continue; r.vy -= 16 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.rx += r.w * dt; r.ry += r.w * 0.7 * dt; if (r.y < r.floor + r.size * 0.5) { r.y = r.floor + r.size * 0.5; if (Math.abs(r.vy) < 1.3) r.still = true; r.vy *= -0.35; r.vx *= 0.55; r.vz *= 0.55; r.w *= 0.5; } }
     stones.visible = rocks.length > 0; stones.count = rocks.length; rocks.forEach((r, i) => { ob.position.set(r.x, r.y, r.z); ob.rotation.set(r.rx, r.ry, 0); ob.scale.setScalar(r.size); ob.updateMatrix(); stones.setMatrixAt(i, ob.matrix); }); stones.instanceMatrix.needsUpdate = true;
     // dizzy!
-    const from = now.kind === 'head' ? 1.9 : now.kind === 'belly' ? 0.75 : now.kind === 'wall' && !now.wet && now.down ? now.down + 0.5 : 1e9, s = U.smooth(from, from + 0.3, t); stars.visible = s > 0.01 && P.state === 'splat';
+    const from = now.kind === 'head' ? 1.9 : now.kind === 'belly' ? 0.75 : (now.kind === 'wall' || now.kind === 'oof') && !now.wet && now.down ? now.down + (now.kind === 'oof' ? 0.2 : 0.5) : 1e9, s = U.smooth(from, from + 0.3, t); stars.visible = s > 0.01 && (P.state === 'splat' || (now.kind === 'oof' && P.state === 'tree'));
     if (stars.visible) { const h = P.head(v); for (let i = 0; i < 5; i++) { const a = t * 3.6 + i / 5 * 6.283; ob.position.set(h.x + Math.cos(a) * 0.42, h.y + 0.38 + Math.sin(a * 2 + 1) * 0.05, h.z + Math.sin(a) * 0.42); ob.rotation.set(0, t * 4 + i, 0); ob.scale.setScalar(0.10 * s); ob.updateMatrix(); stars.setMatrixAt(i, ob.matrix); } stars.instanceMatrix.needsUpdate = true; }
     if (now.wet) { now.wave += dt; rings.forEach((m, i) => { const q = now.wave - i * 0.35, k = q / 2.6; m.visible = q > 0 && k < 1; if (m.visible) { m.position.set(now.x, now.y + 0.04, now.z); m.scale.setScalar(0.5 + Math.sqrt(k) * (6.5 - i)); m.rotation.z = i * 2; m.material.opacity = 0.8 * (1 - k) ** 1.4; } }); }
   }
-  return { build, buildWrecks, start, thud, treeHit, update, reset, get on() { return on; } };
+  return { build, buildWrecks, start, thud, treeHit, snap, oof, update, reset, get on() { return on; } };
 })();

@@ -13,14 +13,14 @@ SD.buildYou = function () {
     const m = new THREE.MeshStandardMaterial({ map: HD.blank(40, 45, 60), normalMap: HD.blank(128, 128, 200), side: THREE.FrontSide, envMap: HD.env, envMapIntensity: 0.45 }); m.normalScale.set(1, -1);
     if (!front) { HD.get(pic, '', (im) => { if (im) { m.map = HD.texture(im, true, 8); } }); HD.get(bump, '', (im) => { if (im) { m.normalMap = HD.texture(im, false, 8); } }); } m.customProgramCacheKey = () => 'you' + rough + front;
     m.onBeforeCompile = (s) => {
-      if (front) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', FRONT);
+      if (front === true) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', FRONT);
       s.uniforms.wind = wind; s.uniforms.time = HD.time; PP.skinned(s, film_, { head: 'uniform float wind, time;', first: 'skin_ = skinAt(0.0);', now: 'skin_', more: rough ? 'transformed += objectNormal * wind * (sin(position.y * 46.0 + time * 61.0) * sin(position.x * 52.0 - time * 47.0) * 0.5 + 0.5) * 0.011 * step(0.12, position.y);' : '' });     // the suit flutters in the wind
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy))); mapN.xy *= normalScale;')).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D(normalMap, vNormalMapUv).b;').replace('#include <metalnessmap_fragment>', rough ? 'float metalnessFactor = smoothstep(0.48, 0.36, roughnessFactor) * 0.85;' : 'float metalnessFactor = 0.0;');
     };
     return m;
   };
-  const suit = look('you_body', 'you_bump', true); let bodyAt = null;
-  for (const [d, m] of [[D.body, suit], [D.head, look('you_head', 'you_headbump', false)]]) { const u = PP.unpack({ ...d, bind: D.bind }), g = new THREE.BufferGeometry(); g.setIndex(u.lods[0]); for (const a in u.at) g.setAttribute(a, u.at[a]); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; group.add(o); if (d === D.head) who.head = u.at; else bodyAt = { at: u.at, ix: u.lods[0] }; }
+  const suit = look('you_body', 'you_bump', true), skin = look('you_head', 'you_headbump', false); let bodyAt = null, headGeo = null;
+  for (const [d, m] of [[D.body, suit], [D.head, skin]]) { const u = PP.unpack({ ...d, bind: D.bind }), g = new THREE.BufferGeometry(); g.setIndex(u.lods[0]); for (const a in u.at) g.setAttribute(a, u.at[a]); const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; group.add(o); if (d === D.head) { who.head = u.at; headGeo = g; } else bodyAt = { at: u.at, ix: u.lods[0], geo: g }; }
 
   // ---------- gear: things that are fixed to one bone ----------
   const fix = (bone) => { const g = new THREE.Group(); g.matrixAutoUpdate = false; gear.push([g, id[bone]]); group.add(g); return g; }, put = (to, geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; to.add(m); return m; };
@@ -74,6 +74,7 @@ SD.buildYou = function () {
     dive: { body: [0.05, 0, 0], head: [-0.30, 0, 0], arm: [0.24, -0.96, -0.12], elbow: [0.10, -0.99, 0.04], hand: [0.05, -0.99, 0.08], leg: [0.03, -0.999, 0.02], knee: [0.01, -0.995, -0.08], foot: [0.0, -0.99, 0.12] },
     chute: { body: [0.06, 0, 0], head: [0.10, 0, 0], arm: [0.56, 0.72, 0.34], elbow: [-0.16, 0.96, 0.16], hand: [-0.05, 0.98, 0.12], leg: [0.17, -0.74, 0.62], knee: [0.08, -0.97, -0.20], foot: [0.12, -0.72, 0.60] },           // sitting in your harness, hands in the loops
     pull: { body: [0.10, 0, 0], head: [0.20, 0, 0], arm: [0.62, -0.60, 0.44], elbow: [0.02, 0.35, 0.92], hand: [0.0, 0.1, 0.98], leg: [0.17, -0.62, 0.76], knee: [0.08, -0.92, 0.34], foot: [0.12, -0.45, 0.85] },
+    door: { body: [0.16, 0, 0], head: [0.10, 0, 0.1], arm: [0.80, 0.10, 0.34], elbow: [0.66, 0.66, 0.10], hand: [0.3, 0.9, -0.2], leg: [0.20, -0.95, 0.22], knee: [0.12, -0.96, -0.16], foot: [0.16, -0.50, 0.85] },        // in the open door: you hold the edge with both hands
     surf: { body: [0.22, 0, 0], head: [-0.10, 0, 0], arm: [0.92, -0.28, 0.05], elbow: [0.80, 0.02, 0.50], hand: [0.8, -0.05, 0.55], leg: [0.30, -0.85, 0.42], knee: [0.10, -0.93, -0.36], foot: [0.20, -0.55, 0.80] },        // on top of the plane
     smack: { body: [-0.55, 0, 0], head: [-0.75, 0, 0.1], arm: [0.80, 0.42, -0.62], elbow: [0.50, 0.50, -0.72], leg: [0.34, -0.80, -0.52], knee: [0.24, -0.50, -0.84], foot: [0.1, -0.6, -0.8] },      // the moment your tummy hits the ground: arms and legs still fly up
     kickA: { body: [0.10, 0.05, 0], head: [0.10, 0, 0], arm: [0.86, 0.46, 0.20], elbow: [0.72, 0.66, 0.25], leg: [0.30, -0.90, 0.38], knee: [0.16, -0.72, -0.62], foot: [0.1, -0.95, 0.2] },        // stuck in the ground with your head
@@ -93,7 +94,7 @@ SD.buildYou = function () {
     let y = P[0].y; if (want.run !== undefined) { const k = smooth(0.3, 2.2, want.speed), w = smooth(3, 6.5, want.speed), n = (q) => (PP.MOVES[q] ? PP.MOVES[q].n : 1); y = play(goal, 'm_idle', want.time * 8); if (k > 0) { const u = play(other, w > 0.5 ? 'm_run' : 'm_walk1', want.run / (w > 0.5 ? 3.9 : 1.75) * n(w > 0.5 ? 'm_run' : 'm_walk1')); goal.forEach((q, b) => q.slerp(other[b], k)); y += (u - y) * k; } }
     else { let p = null, sum = 0; for (const [n, k] of want.pose) { if (k <= 0) continue; sum += k; p = p ? mixPose(p, POSES[n], k / sum) : mixPose(POSES[n], POSES[n], 0); } if (want.shake) { const t = want.time, s = want.shake; p.arm[1] += Math.sin(t * 41) * 0.035 * s; p.elbow[2] += Math.sin(t * 53 + 1) * 0.06 * s; p.knee[0] += Math.sin(t * 47 + 2) * 0.05 * s; p.hand && (p.hand[2] += Math.sin(t * 67) * 0.10 * s); } aim(goal, p, want.lean || 0); }
     const r = 1 - Math.exp(-(want.rate || 9) * dt); for (let b = 0; b < B; b++) now[b].slerp(goal[b], want.snap ? 1 : r); sink += ((y - P[0].y) - sink) * (want.snap ? 1 : Math.min(1, r * 2)); hips.set(0, sink, 0); wind.value = want.shake ? Math.min(1, want.shake) : wind.value * 0.9;
-    PP.bonesTo(film, 0, who, hips, now); tex.needsUpdate = true; for (const [g, b] of gear) { const o = b * 12; g.matrix.set(film[o], film[o + 1], film[o + 2], film[o + 3], film[o + 4], film[o + 5], film[o + 6], film[o + 7], film[o + 8], film[o + 9], film[o + 10], film[o + 11], 0, 0, 0, 1); g.matrixWorldNeedsUpdate = true; }
+    PP.bonesTo(film, 0, who, hips, now); tex.needsUpdate = true; hold(want.hold > 0.5); for (const [g, b] of gear) { const o = b * 12; g.matrix.set(film[o], film[o + 1], film[o + 2], film[o + 3], film[o + 4], film[o + 5], film[o + 6], film[o + 7], film[o + 8], film[o + 9], film[o + 10], film[o + 11], 0, 0, 0, 1); g.matrixWorldNeedsUpdate = true; }
   }
   // ---------- your real shadow: the same body, pressed flat on the ground along the sunlight ----------
   // Close to the ground it lies exactly where the sun puts it. High up it is right under you and bigger, so you can always see it.
@@ -107,15 +108,34 @@ SD.buildYou = function () {
   // where are your eyes? (out = how far in front of your head)
   const eye = (v, out = 0.02) => { const c = who.eye.c, o = id.head * 12, x = c.x, y = c.y - 0.01, z = c.z + who.eye.rz + out; return v.set(film[o] * x + film[o + 1] * y + film[o + 2] * z + film[o + 3], film[o + 4] * x + film[o + 5] * y + film[o + 6] * z + film[o + 7], film[o + 8] * x + film[o + 9] * y + film[o + 10] * z + film[o + 11]).applyMatrix4(group.matrixWorld); };
   // ---------- first person: only your arms and gloves, in front of the camera ----------
-  const arms = new THREE.Group(); arms.matrixAutoUpdate = false; arms.visible = false; const film2 = new Float32Array(B * 12), tex2 = PP.table(film2, 1), sleeve = look('', '', true, tex2, true), goalA = quats(), nowA = quats(), still = V(0, P[0].y, 0), loops = [], sway = { x: 0, y: 0, yaw: 0, pitch: 0, on: false };
+  let grip_ = () => {}; const arms = new THREE.Group(); arms.matrixAutoUpdate = false; arms.visible = false; const film2 = new Float32Array(B * 12), tex2 = PP.table(film2, 1), sleeve = look('', '', true, tex2, true), goalA = quats(), nowA = quats(), still = V(0, P[0].y, 0), loops = [], loops2 = [], KNUCKLE = 0.966, ROLL = 0.0172, BAR = 0.628, sway = { x: 0, y: 0, yaw: 0, pitch: 0, on: false };
   {   // cut the arms out of the body: every triangle that hangs on the bones of an arm
     const { at, ix } = bodyAt, mine = ['armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR'].map((n) => id[n]), n = at.position.count, ok = new Uint8Array(n), src = ix.array || ix, tri = []; for (let i = 0; i < n; i++) { let w = 0, all = 0; for (let k = 0; k < 4; k++) { const q = at.wt.array[i * 4 + k]; all += q; if (mine.includes(Math.round(at.bone.array[i * 4 + k]))) w += q; } ok[i] = w > all * 0.6 ? 1 : 0; }
     for (let i = 0; i < src.length; i += 3) if (ok[src[i]] && ok[src[i + 1]] && ok[src[i + 2]]) tri.push(src[i], src[i + 1], src[i + 2]); const g = new THREE.BufferGeometry(); g.setIndex(tri); for (const a in at) g.setAttribute(a, at[a]); const m = new THREE.Mesh(g, sleeve); m.frustumCulled = false; m.receiveShadow = true; arms.add(m);
-    // the loops of the parachute that you hold in your hands, with their ropes
-    const front = (m_) => { m_.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', FRONT); }; m_.customProgramCacheKey = () => 'front'; return m_; }, yellow = front(gloss('#ffc21a', 0.5)), rope = front(gloss('#e9e6dc', 0.8)); for (const s of ['L', 'R']) { const o = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.0075, 10, 28), yellow), r = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 1, 6), rope); o.scale.set(0.8, 1.25, 1); o.matrixAutoUpdate = r.matrixAutoUpdate = false; o.frustumCulled = r.frustumCulled = false; arms.add(o, r); loops.push([o, r, id['hand' + s]]); }
+    // a hand that holds something: the same glove, but the four fingers are rolled around a bar, and the thumb lies over them. All points of the glove that are past the knuckles go onto a circle
+    const from = at.position.array, nf = at.normal.array, P_ = new Float32Array(from), N_ = new nf.constructor(nf), cx = new Map();
+    for (const i of new Set(tri)) { const y = from[i * 3 + 1], k = Math.round((KNUCKLE - y) / 0.006); if (y > KNUCKLE + 0.003 || (y > 0.945 && Math.abs(from[i * 3]) < 0.624 && from[i * 3 + 2] > 0.11)) continue; if (!cx.has(k)) cx.set(k, [1e9, -1e9]); const c = cx.get(k), x = Math.abs(from[i * 3]); c[0] = Math.min(c[0], x); c[1] = Math.max(c[1], x); }
+    const mid_ = (t) => { const c = cx.get(Math.round(t / 0.006)) || [0.63, 0.655]; return c[1] - 0.0095; };      // (the middle of a finger: a bit below the back of it)
+    for (const i of new Set(tri)) {
+      const o = i * 3, side = Math.sign(from[o]), x = Math.abs(from[o]), y = from[o + 1], z = from[o + 2]; if (x < 0.55 || y > 1.0) continue;
+      if (y > 0.945 && x < 0.624 && z > 0.11) { const q = Math.min(1, (1.0 - y) / 0.05); P_[o] = side * (x - 0.013 * q); P_[o + 1] = y + 0.006 * q; P_[o + 2] = z - 0.034 * q * q; continue; }      // the thumb
+      if (y > KNUCKLE) continue; const t = KNUCKLE - y, a = Math.min(4.3, t / ROLL), off = x - mid_(t), c = Math.cos(a), n = Math.sin(a), nx = nf[o] * side, ny = nf[o + 1];
+      P_[o] = side * (BAR + (ROLL + off) * c); P_[o + 1] = KNUCKLE - (ROLL + off) * n; P_[o + 2] = z + (0.1 - z) * 0.10 * Math.min(1, t / 0.05); N_[o] = side * (nx * c + ny * n); N_[o + 1] = -nx * n + ny * c;
+    }
+    const open_ = [at.position, at.normal], shut = [new THREE.BufferAttribute(P_, 3, at.position.normalized), new THREE.BufferAttribute(N_, at.normal.itemSize, at.normal.normalized)]; const held = new Map();
+    grip_ = (on, q = g) => { if (on === !!held.get(q)) return; held.set(q, on); q.setAttribute('position', (on ? shut : open_)[0]); q.setAttribute('normal', (on ? shut : open_)[1]); };
+    // the handles of the parachute: a bar in your fist, and two straps that come together above it, where the rope begins
+    const front = (m_) => { m_.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', FRONT); }; m_.customProgramCacheKey = () => 'front'; return m_; }, yellow = front(gloss('#ffc21a', 0.5)), rope = front(gloss('#e9e6dc', 0.8)), yellow2 = gloss('#ffc21a', 0.5), rope2 = gloss('#e9e6dc', 0.8);
+    for (const s of ['L', 'R']) {
+      const e_ = s === 'L' ? 1 : -1, pts = [[0.168, 0], [0.171, 0.012], [0.160, 0.030], [0.128, 0.062], [0.108, 0.080], [0.1, 0.084], [0.092, 0.080], [0.072, 0.062], [0.040, 0.030], [0.029, 0.012], [0.032, 0]].map(([z, up_]) => V(e_ * (BAR + up_ * 0.05), KNUCKLE - up_, z));
+      const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...pts, V(e_ * BAR, KNUCKLE, 0.07), V(e_ * BAR, KNUCKLE, 0.13)], true, 'catmullrom', 0.35), 64, 0.0068, 8, true), yellow), r = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 1, 6), rope);
+      o.matrixAutoUpdate = r.matrixAutoUpdate = false; o.frustumCulled = r.frustumCulled = false; arms.add(o, r); loops.push([o, r, id['hand' + s], e_]);
+      // and the same handle for when you see yourself from outside (a bit thicker, so you can see it from far)
+      const o2 = new THREE.Mesh(new THREE.TubeGeometry(o.geometry.parameters.path, 64, 0.0095, 8, true), yellow2), r2 = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 6), rope2); for (const q of [o2, r2]) { q.matrixAutoUpdate = false; q.frustumCulled = false; q.visible = false; q.castShadow = true; q.layers.set(1); group.add(q); } loops2.push([o2, r2, id['hand' + s], e_]);
+    }
   }
   const EYES = {                    // [out to the side, up, forward]
-    fall: { arm: [0.40, -0.02, 0.92], elbow: [0.10, 0.46, 0.88], hand: [-0.16, 0.58, 0.80] }, far: { arm: [0.54, -0.16, 0.83], elbow: [0.26, 0.24, 0.94], hand: [0.20, 0.10, 0.97] }, slow: { arm: [0.50, 0.04, 0.86], elbow: [0.14, 0.72, 0.68], hand: [-0.02, 0.95, 0.30] }, fast: { arm: [0.14, -0.08, 0.98], elbow: [-0.20, 0.16, 0.97], hand: [-0.12, 0.02, 0.99] },
+    fall: { arm: [0.40, -0.02, 0.92], elbow: [0.10, 0.46, 0.88], hand: [-0.16, 0.58, 0.80] }, far: { arm: [0.80, -0.50, 0.34], elbow: [0.62, -0.66, 0.42], hand: [0.50, -0.70, 0.50] }, slow: { arm: [0.50, 0.04, 0.86], elbow: [0.14, 0.72, 0.68], hand: [-0.02, 0.95, 0.30] }, fast: { arm: [0.36, -0.62, -0.70], elbow: [0.20, -0.66, -0.72], hand: [0.14, -0.66, -0.74] },      // head first: your arms lie back along your body, so you don't see them
     chute: { arm: [0.30, 0.10, 0.95], elbow: [-0.02, 0.66, 0.75], hand: [-0.10, 0.96, 0.26] }, pull: { arm: [0.28, -0.26, 0.92], elbow: [0.00, 0.30, 0.95], hand: [-0.06, 0.72, 0.68] }, plane: { arm: [0.50, -0.16, 0.85], elbow: [0.26, 0.24, 0.94], hand: [0.14, 0.14, 0.98] },
     stand: { arm: [0.30, -0.36, 0.88], elbow: [-0.10, 0.34, 0.93], hand: [-0.16, 0.16, 0.97] }, run: { arm: [0.28, -0.36, 0.89], elbow: [-0.12, 0.50, 0.86], hand: [-0.18, 0.48, 0.86] }, swim: { arm: [0.36, -0.06, 0.93], elbow: [-0.04, 0.24, 0.97], hand: [0.05, 0.05, 1] },
   };
@@ -129,8 +149,36 @@ SD.buildYou = function () {
     cam.updateMatrixWorld(); const e_ = cam.matrixWorld.elements, yaw = Math.atan2(-e_[8], -e_[10]), pitch = Math.asin(Math.max(-1, Math.min(1, e_[9]))); let dy = yaw - sway.yaw; if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2; if (!sway.on) { dy = 0; sway.pitch = pitch; sway.x = sway.y = 0; sway.on = true; } const c = (v, m) => Math.max(-m, Math.min(m, v)), k = Math.exp(-9 * dt); sway.x = c(sway.x * k + dy * 0.45, 0.22); sway.y = c(sway.y * k + (pitch - sway.pitch) * 0.45, 0.22); sway.yaw = yaw; sway.pitch = pitch;
     // they always look equally big, also when the camera sees very wide (at high speed). Times 2.5 and 2.5 times as far looks the same, but never cuts the sleeves
     const wide = Math.tan(cam.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180), slim = Math.min(1, Math.max(0.5, cam.aspect / 1.45)), E = who.eye.c, big = 2.5; arms.matrix.copy(cam.matrixWorld).multiply(m1.makeScale(big * wide * slim, big * wide, big)).multiply(m1.makeRotationFromEuler(e.set(-sway.y, Math.PI - sway.x, 0))).multiply(m1.makeTranslation(0, -E.y + (want.bob || 0), -(E.z - 0.03))); arms.matrixWorldNeedsUpdate = true;
-    for (const [o, rope, b] of loops) { o.visible = rope.visible = (want.hold || 0) > 0.5; if (!o.visible) continue; const f = b * 12, L = b === id.handL ? 1 : -1, at = (v, x, y, z) => v.set(film2[f] * x + film2[f + 1] * y + film2[f + 2] * z + film2[f + 3], film2[f + 4] * x + film2[f + 5] * y + film2[f + 6] * z + film2[f + 7], film2[f + 8] * x + film2[f + 9] * y + film2[f + 10] * z + film2[f + 11]), q = P[b], d = rest[b]; at(h1, q.x + d.x * 0.085, q.y + d.y * 0.085, q.z + d.z * 0.085 + 0.02); h2.set(L * 0.22, P[id.head].y + 3, -0.1).sub(h1); const len = h2.length(); q1.setFromUnitVectors(up, h2.normalize()); o.matrix.compose(h1, q1, one).multiply(m2.makeScale(0.8, 1.2, 1)); rope.matrix.compose(h1.addScaledVector(h2, len / 2 + 0.06), q1, one).multiply(m2.makeScale(1, len, 1)); o.matrixWorldNeedsUpdate = rope.matrixWorldNeedsUpdate = true; }
+    grip_((want.hold || 0) > 0.5);
+    for (const [o, rope, b, L] of loops) {
+      o.visible = rope.visible = (want.hold || 0) > 0.5; if (!o.visible) continue; const f = b * 12, F = film2; o.matrix.set(F[f], F[f + 1], F[f + 2], F[f + 3], F[f + 4], F[f + 5], F[f + 6], F[f + 7], F[f + 8], F[f + 9], F[f + 10], F[f + 11], 0, 0, 0, 1);      // the handle moves with your hand
+      h1.set(L * (BAR + 0.004), KNUCKLE - 0.084, 0.1).applyMatrix4(o.matrix); h2.set(L * 0.22, P[id.head].y + 3, -0.1).sub(h1); const len = h2.length(); q1.setFromUnitVectors(up, h2.normalize()); rope.matrix.compose(h1.addScaledVector(h2, len / 2), q1, one).multiply(m2.makeScale(1, len, 1)); o.matrixWorldNeedsUpdate = rope.matrixWorldNeedsUpdate = true;
+    }
   }
   const shadow = (y, k, at, near = 1, big = 1, sx = 0, sz = 0) => { floor.value = y; dark.value = 0.55 * k; if (at) mid.value.set(at.x, at.y, at.z, near); hill.value.set(sx, sz, big, (big - 1) * 0.3); for (const o of flats) o.visible = k > 0.01; };
-  return { group, arms, eyesArms, update, clip, eye, shadow, flat, hipsUp: P[0].y, POSES, EYES, bones: id, film };
+  // the outline of your body in a pose, as thick lines: [x, y, z, how thick, x, y, z, how thick] (for the hole you leave behind)
+  function outline(name, big) {
+    const q = quats(), f = new Float32Array(B * 12), o = []; aim(q, POSES[name]); PP.bonesTo(f, 0, who, V(0, 0, 0), q); group.updateWorldMatrix(true, false);
+    const at = (n, x = 0, y = 0, z = 0) => { const b = id[n], i = b * 12; x += P[b].x; y += P[b].y; z += P[b].z; return V(f[i] * x + f[i + 1] * y + f[i + 2] * z + f[i + 3], f[i + 4] * x + f[i + 5] * y + f[i + 6] * z + f[i + 7], f[i + 8] * x + f[i + 9] * y + f[i + 10] * z + f[i + 11]).applyMatrix4(group.matrixWorld); };
+    const line = (a, r, b, s) => o.push([a.x, a.y, a.z, r * big, b.x, b.y, b.z, s * big]), top = at('head', 0, 0.10, 0.02);
+    line(top, 0.15, at('head', 0, 0.04, 0.02), 0.14); line(at('chest'), 0.17, at('spine'), 0.16); line(at('shoulderL'), 0.13, at('shoulderR'), 0.13); line(at('legL'), 0.11, at('legR'), 0.11); line(at('chest'), 0.12, at('neck'), 0.10);
+    for (const s of ['L', 'R']) { line(at('shoulder' + s), 0.12, at('arm' + s), 0.10); line(at('arm' + s), 0.095, at('elbow' + s), 0.075); line(at('elbow' + s), 0.075, at('hand' + s), 0.06); line(at('hand' + s), 0.065, at('hand' + s, 0, -0.14, 0), 0.06); line(at('leg' + s), 0.115, at('knee' + s), 0.085); line(at('knee' + s), 0.085, at('foot' + s), 0.07); line(at('foot' + s), 0.075, at('toes' + s, 0, 0, 0.05), 0.065); }
+    return o;
+  }
+  // seen from outside: your fists hold the handles, and a rope goes from each handle up to the parachute
+  function hold(on) {
+    grip_(on, bodyAt.geo); for (const [o, r, b, L] of loops2) {
+      o.visible = r.visible = on; if (!on) continue; const f = b * 12, F = film; o.matrix.set(F[f], F[f + 1], F[f + 2], F[f + 3], F[f + 4], F[f + 5], F[f + 6], F[f + 7], F[f + 8], F[f + 9], F[f + 10], F[f + 11], 0, 0, 0, 1);
+      h1.set(L * (BAR + 0.004), KNUCKLE - 0.084, 0.1).applyMatrix4(o.matrix); h2.set(L * 0.315, P[id.head].y + 0.98, -0.09).sub(h1); const len = h2.length(); q1.setFromUnitVectors(up, h2.normalize()); r.matrix.compose(h1.addScaledVector(h2, len / 2), q1, one).multiply(m2.makeScale(1, len, 1)); o.matrixWorldNeedsUpdate = r.matrixWorldNeedsUpdate = true;
+    }
+  }
+  // somebody else with the same body, but another color (the pilot). No backpack, only the helmet and the goggles
+  function twin() {
+    const f = new Float32Array(B * 12), tx = PP.table(f, 1), g = new THREE.Group(), q = quats(), mine = [], none = V(0, 0, 0); q.forEach((a) => a.identity());
+    const shirt = look('', '', true, tx, 1), face = look('', '', false, tx, 1); shirt.color.set('#7f9cc4'); for (const [geo, m] of [[bodyAt.geo, shirt], [headGeo, face]]) { const o = new THREE.Mesh(geo, m); o.frustumCulled = false; g.add(o); }
+    for (const [o, b] of gear) if (b === id.head) { const c = new THREE.Group(); c.matrixAutoUpdate = false; for (const k of o.children) { const m = new THREE.Mesh(k.geometry, k.material); m.position.copy(k.position); m.quaternion.copy(k.quaternion); m.scale.copy(k.scale); c.add(m); } g.add(c); mine.push([c, b]); }
+    return { group: g, pose(p) { if (shirt.map !== suit.map) { shirt.map = suit.map; shirt.normalMap = suit.normalMap; } if (face.map !== skin.map) { face.map = skin.map; face.normalMap = skin.normalMap; } aim(q, p); PP.bonesTo(f, 0, who, none, q); tx.needsUpdate = true; for (const [o, b] of mine) { const k = b * 12; o.matrix.set(f[k], f[k + 1], f[k + 2], f[k + 3], f[k + 4], f[k + 5], f[k + 6], f[k + 7], f[k + 8], f[k + 9], f[k + 10], f[k + 11], 0, 0, 0, 1); o.matrixWorldNeedsUpdate = true; } } };
+  }
+  const first = (on) => { for (const o of todo) o.renderOrder = on ? -3 : 0; };      // in a hole you are painted before the ground (see js/crash.js)
+  return { twin, outline, first, group, arms, eyesArms, update, clip, eye, shadow, flat, hipsUp: P[0].y, POSES, EYES, bones: id, film };
 };

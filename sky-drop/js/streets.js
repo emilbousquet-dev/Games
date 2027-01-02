@@ -4,7 +4,7 @@
 //  The streets are the real ones (js/street-map.js), so the cars even follow the real one-way streets.
 //  Only the streets close to you exist: everything is built and thrown away while you fly.
 // ============================================================
-SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
+SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) {
   const DATA = SD.STREET_MAP, HD = SD.HD, SHAPES = SD.StreetModels(), UNIT = DATA.unit, TILE = DATA.tile, PADS = [[0, 330, 37], [0, 12, 27]];
   let near_ = 1, seed = 11; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647, hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -26,7 +26,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
 
   // ---------- the road itself: asphalt, stripes, stone edges and zebra crossings, painted over the photo ----------
   const roadMat = (over) => {
-    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', depthTest: over, depthWrite: false, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: over, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', depthWrite: false, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: over ? -2 : 0.5, polygonOffsetUnits: over ? -4 : 2 });
     m.onBeforeCompile = (s) => {
       s.uniforms.detail = detail; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 way; attribute vec2 what; varying vec4 vWay; varying vec2 vWhat; varying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWay = way; vWhat = what; vSpot = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -72,7 +72,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
         for (let q = 0; q < r.n; q++) {
           const i = q * 3, A = Math.max(0, i - 3), B = Math.min((r.n - 1) * 3, i + 3); let ux = 0, uz = 0;
           if (q) { const l = Math.hypot(p[i] - p[A], p[i + 1] - p[A + 1]) || 1; ux += (p[i] - p[A]) / l; uz += (p[i + 1] - p[A + 1]) / l; } if (q < r.n - 1) { const l = Math.hypot(p[B] - p[i], p[B + 1] - p[i + 1]) || 1; ux += (p[B] - p[i]) / l; uz += (p[B + 1] - p[i + 1]) / l; }
-          const l = Math.hypot(ux, uz) || 1, k = half * Math.min(1.6, (q && q < r.n - 1 ? 2 : 1) / l), nx = -uz / l * k, nz = ux / l * k, a = put(p[i] + nx, y, p[i + 1] + nz, half, p[i + 2], r.W / 2, r.L, kind, marks), b = put(p[i] - nx, y, p[i + 1] - nz, -half, p[i + 2], r.W / 2, r.L, kind, marks);
+          const l = Math.hypot(ux, uz) || 1, k = half * Math.min(1.6, (q && q < r.n - 1 ? 2 : 1) / l), nx = -uz / l * k, nz = ux / l * k, Y = (x, z) => (typeof y === 'number' ? y : y(x, z, p[i], p[i + 1])), a = put(p[i] + nx, Y(p[i] + nx, p[i + 1] + nz), p[i + 1] + nz, half, p[i + 2], r.W / 2, r.L, kind, marks), b = put(p[i] - nx, Y(p[i] - nx, p[i + 1] - nz), p[i + 1] - nz, -half, p[i + 2], r.W / 2, r.L, kind, marks);
           if (q) idx.push(a0, a, b0, b0, a, b); a0 = a; b0 = b;
         }
       },
@@ -101,15 +101,21 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
   // Streets that cross this street or run next to it. A parked car may not stand on those!
   function others(r) { const o = [], I = Math.floor(r.x0 / TILE), J = Math.floor(r.z0 / TILE); for (let i = I - 1; i <= Math.floor(r.x1 / TILE) + 1; i++) for (let j = J - 1; j <= Math.floor(r.z1 / TILE) + 1; j++) { const t = tiles.get(i * 1000 + j); if (t) for (const q of t.roads) { const m = q.W / 2 + 4; if (q !== r && q.kind < 6 && q.x0 - m < r.x1 && q.x1 + m > r.x0 && q.z0 - m < r.z1 && q.z1 + m > r.z0) o.push(q); } } return o; }
   const onStreet = (l, x, z, m) => l.some((q) => { const w = q.W / 2 + m, p = q.p; if (x < q.x0 - w || x > q.x1 + w || z < q.z0 - w || z > q.z1 + w) return false; for (let n = 3; n < q.n * 3; n += 3) { const ux = p[n] - p[n - 3], uz = p[n + 1] - p[n - 2], l2 = ux * ux + uz * uz || 1, k = Math.max(0, Math.min(1, ((x - p[n - 3]) * ux + (z - p[n - 2]) * uz) / l2)), dx = x - p[n - 3] - ux * k, dz = z - p[n - 2] - uz * k; if (dx * dx + dz * dz < w * w) return true; } return false; });
+  // the street on a bridge: it follows the slope, so it is made of short pieces
+  const onDeck = (x, z, cx, cz) => map.rise(x, z, cx, cz) + 0.025;
+  function bridge(over, r, h, paint, marks) {
+    const p = [], q = r.p, end = (r.n - 1) * 3, flush = () => { if (p.length > 3) over.strip({ n: p.length / 3, p: p.slice(), W: r.W, L: r.L }, h, onDeck, paint, marks); p.length = 0; };
+    for (let i = 0; i < end; i += 3) { const l = Math.hypot(q[i + 3] - q[i], q[i + 4] - q[i + 1]), n = Math.max(1, Math.ceil(l / 3)); for (let k = i ? 1 : 0; k <= n; k++) { const t = k / n, x = q[i] + (q[i + 3] - q[i]) * t, z = q[i + 1] + (q[i + 4] - q[i + 1]) * t; if (r.deck || map.rise(x, z) > 0) p.push(x, z, q[i + 2] + (q[i + 5] - q[i + 2]) * t); else flush(); } } flush();
+  }
   function build(t) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = tiles.get((t.i + i) * 1000 + t.j + j); if (q) zebrasOf(q); }
     const walk = strips(), road = strips(), over = strips(), L = t.lists = { lamp: list(), bench: list(), signal: list(), metro: list() }; for (const id of PARKED) L[id] = list();
     for (const f of FLOORS) { if (Math.floor(f[0] / TILE) !== t.i || Math.floor(f[1] / TILE) !== t.j) continue; if (f.length < 4) walk.disc(f[0], f[1], f[2], 0, f[2], 22, 60); else walk.strip({ n: 2, p: [f[0], f[1], 0, f[2], f[3], 100], W: f[4] * 2, L: 100 }, f[4], 0, 22, 0); }
     t.roads.sort((a, b) => b.kind - a.kind);          // big streets are painted last, on top of the small ones
     for (const r of t.roads) {
-      if (r.kind > 6) continue; const h = r.W / 2, one = r.go !== r.back, paint = r.W > 20 ? 5 : r.kind, ln = lanes(r), many = ln.go.length, marks = paint > 4 ? 0 : (r.two && r.W > 6.8 ? 8 : 0) + (r.two && many > 1 ? 4 : 0) + (r.park ? 1 : 0) + (r.park > 1 ? 2 : 0) + (r.two || many < 2 ? 0 : 16 * (many - 1)), layer = r.deck ? over : road;
+      if (r.kind > 6) continue; const h = r.W / 2, one = r.go !== r.back, paint = r.W > 20 ? 5 : r.kind, ln = lanes(r), many = ln.go.length, marks = paint > 4 ? 0 : (r.two && r.W > 6.8 ? 8 : 0) + (r.two && many > 1 ? 4 : 0) + (r.park ? 1 : 0) + (r.park > 1 ? 2 : 0) + (r.two || many < 2 ? 0 : 16 * (many - 1)), layer = r.deck ? over : road; if (r.up) bridge(over, r, h, paint, marks); if (r.deck) continue;
       if (!r.deck && r.kind > 0) { walk.strip(r, h + 2.8, 0, r.kind === 6 ? 21 : 20, 0); const p = r.p, e = (r.n - 1) * 3; if (h < 9) { walk.disc(p[0], p[1], h + 2.8, 0, h, 20); walk.disc(p[e], p[e + 1], h + 2.8, 0, h, 20); } }
-      layer.strip(r, h, r.deck ? 1.52 : 0, paint, marks); if (!r.deck) { const p = r.p, e = (r.n - 1) * 3; if (h < 9) { road.disc(p[0], p[1], h, 0, h, r.kind); road.disc(p[e], p[e + 1], h, 0, h, r.kind); } }
+      layer.strip(r, h, 0, paint, marks); { const p = r.p, e = (r.n - 1) * 3; if (h < 9) { road.disc(p[0], p[1], h, 0, h, r.kind); road.disc(p[e], p[e + 1], h, 0, h, r.kind); } }
       const near = r.park ? others(r) : null; for (let side = 0; side < r.park; side++) for (let s = 9 + hash(r.id, 1) * 3; s < r.L - 9;) {       // parked cars
         const q = hash(r.id * 2 + side, s), id = q < 0.5 ? 'hatch' : q < 0.75 ? 'suv' : q < 0.9 ? 'sedan' : 'van', c = SHAPES.cars[id], full = hash(s, r.id + side * 7) < 0.8; s += c.L / 2;
         if (full && s < r.L - 9 && !(r.zebras || []).some((w) => Math.abs(w.s - s) < c.L / 2 + 3.4)) { const o1 = { ...along(r, Math.max(0.1, s - 10)) }, o2 = { ...along(r, Math.min(r.L - 0.1, s + 10)) }, bend = Math.abs(o1.dx * o2.dz - o1.dz * o2.dx) > 0.16, o = along(r, s), off = (h - (r.two && r.W < 7.6 ? 0.8 : 1.02) + hash(s, 3) * 0.12) * (side ? -1 : 1), flip = r.two && side ? Math.PI : 0, x = o.x - o.dz * off, z = o.z + o.dx * off, e = c.L * 0.42; if (!bend && ![0, e, -e].some((f) => onStreet(near, x + o.dx * f, z + o.dz * f, 0.75) || onStreet([r], x + o.dx * f, z + o.dz * f, -1.35))) push(L[id], x, 0, z, Math.atan2(o.dx, o.dz) + flip + (hash(s, 9) - 0.5) * 0.03, 1, SHAPES.paintColor(hash(r.id, s * 3.1))); }
@@ -123,7 +129,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     for (const e of t.zebras) road.zebra(e.x, e.z, e.a, e.W);
     t.trees = treesOf(t.i, t.j); for (let q = 0; q < t.trees.length; q += 2) traffic.addSolid(t.trees[q], t.trees[q + 1], 0.45);
     for (const l of Object.values(L)) { l.m = new Float32Array(l.m); l.c = new Float32Array(l.c); }
-    t.built = [walk.mesh(flatRoad, -18), road.mesh(flatRoad, -17), over.mesh(deckRoad, 1)].filter(Boolean);
+    t.built = [walk.mesh(flatRoad, HD.under(-18)), road.mesh(flatRoad, HD.under(-17)), over.mesh(deckRoad, 1)].filter(Boolean);
   }
   function drop(t) { for (let q = t.at; q < t.at + t.n; q++) traffic.dropSolid(t.i * TILE + things[q * 3] / 65535 * TILE, t.j * TILE + things[q * 3 + 1] / 65535 * TILE); for (let q = 0; q < t.trees.length; q += 2) traffic.dropSolid(t.trees[q], t.trees[q + 1]); for (const m of t.built) { map.group.remove(m); m.geometry.dispose(); } t.built = null; t.lists = null; }
 
@@ -149,19 +155,30 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
   }
   for (const id of PARKED) { const c = SHAPES.cars[id]; herd(id, c.shapes, c.paint, [55, 150, 460], [260, 900, 3200], true, 2); }
   const PR = SHAPES.props; herd('lamp', PR.lamp, SHAPES.propMat, [110, 520], [500, 2600], false, 1); herd('bench', PR.bench, SHAPES.propMat, [150], [700], false, 1); herd('signal', PR.signal, SHAPES.propMat, [190], [500], false, 1); herd('metro', PR.metro, PR.metroMat, [420], [40], false, 1);
-  const pots = herd('chimney', PR.chimney, SHAPES.propMat, [140, 640], [900, 6500], false, 1);
+  const POTS = ['chimney', 'chimneyB', 'chimneyC', 'chimneyD', 'chimneyE', 'chimneyF'], roofs = new Set([...POTS.map((id) => herd(id, PR[id], SHAPES.propMat, [140, 640], [260, 1900], true, 1)), herd('party', PR.party, SHAPES.propMat, [640], [7000], true, 0)]);
 
-  // chimneys stand on the walls between the houses, a few meters behind the street
+  // On the roofs: where two houses meet stands a low wall, and the chimneys stand on those walls. So you can see which chimneys belong to which house.
   const inRings = (rings, x, z) => { let yes = false; for (const g of rings) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > z) !== (g[j + 1] > z) && x < (g[j] - g[i]) * (z - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) yes = !yes; return yes; };
   function chimneys(t) {
-    const l = list(); wallsOf(t, (r, h) => {
-      if (h < 11.5 || h > 40) return; let last = null;
+    const out = {}; for (const id of [...POTS, 'party']) out[id] = list();
+    wallsOf(t, (r, h) => {
+      if (h < 11.5 || h > 47) return; const mine = [];
+      const wall = (x, z, dx, dz, room) => {          // from the front of the house (x, z) to the back (dx, dz = which way)
+        let l = 0; const s = 0.5; while (l < room && inRings(r, x + dx * (l + s), z + dz * (l + s))) l += s; if (l < 3.5) return; const mx = x + dx * l / 2, mz = z + dz * l / 2; for (const m of mine) if (Math.hypot(m[0] - mx, m[1] - mz) < 6.5) return; mine.push([mx, mz]);
+        const turn = Math.atan2(dx, dz), g = 0.82 + hash(mx, mz) * 0.3, p = out.party, a = Math.sin(turn), b = Math.cos(turn); p.m.push(b, 0, -a, 0, 0, 0.8 + hash(mz, mx) * 0.7, 0, 0, a * l, 0, b * l, 0, x, h, z, 1); p.c.push(g, g, g * 0.98); p.n++;
+        const many = l > 9 ? 2 : 1, kind = Math.floor(hash(mx * 0.7, mz) * 6); for (let i = 0; i < many; i++) {
+          const k = hash(mx + i * 3.1, mz), o = POTS[(kind + (k > 0.75 ? 1 + i : 0)) % 6], L = out[o], at = many > 1 ? l * (i ? 0.70 + k * 0.08 : 0.20 + k * 0.10) : l * (0.4 + k * 0.2), long = 0.72 + hash(mz + i, mx) * 0.6, high = 0.8 + hash(mx, mz + i * 7) * 0.55, wide = 0.9 + k * 0.35;
+          const q = 0.72 + hash(mx + 1, k) * 0.5, warm = (hash(k, mx) - 0.5) * 0.22; L.m.push(b * wide, 0, -a * wide, 0, 0, high, 0, 0, a * long, 0, b * long, 0, x + dx * at, h, z + dz * at, 1); L.c.push(q * (1 + warm), q, q * (1 - warm)); L.n++; }
+      };
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
-        const ax = g[q], az = g[q + 1], bx = g[(q + 2) % g.length], bz = g[(q + 3) % g.length], len = Math.hypot(bx - ax, bz - az); if (len < 11) continue; const dx = (bx - ax) / len, dz = (bz - az) / len, n = Math.floor(len / 13);
-        for (let i = 0; i < n; i++) { const s = (i + 0.5 + (hash(ax + i, az) - 0.5) * 0.5) * len / n, x = ax + dx * s, z = az + dz * s, back = 3.6 + hash(az, i) * 2.5; const ok = (o) => inRings(r, x - dz * o, z + dx * o); if (!ok(back - 2.4) || !ok(back + 2.6)) continue; const X = x - dz * back, Z = z + dx * back; if (last && Math.hypot(X - last[0], Z - last[1]) < 7) continue; last = [X, Z]; push(l, X, h, Z, Math.atan2(dz, -dx), 0.92 + hash(X, Z) * 0.35); }
+        const ax = g[q], az = g[q + 1], bx = g[(q + 2) % g.length], bz = g[(q + 3) % g.length], len = Math.hypot(bx - ax, bz - az); if (len < 4) continue; const dx = (bx - ax) / len, dz = (bz - az) / len, N = SD.Facade.lots(len);
+        // (the inside of the house is on the left of the wall)
+        for (let i = 1; i < N; i++) wall(bx - dx * len * i / N, bz - dz * len * i / N, -dz, dx, 15);
+        // another house stands against this wall: that is a border too
+        if (len > 6) { const x = (ax + bx) / 2, z = (az + bz) / 2, o = touching(x + dz * 0.9, h, z - dx * 0.9); if (o) wall(ax - dz * 0.2, az + dx * 0.2, dx, dz, Math.min(len, 18)); }
       }
     });
-    l.m = new Float32Array(l.m); l.c = new Float32Array(0); t.lists = { chimney: l }; t.half = 500; pots.stale = true;
+    for (const l of Object.values(out)) { l.m = new Float32Array(l.m); l.c = new Float32Array(l.c); } t.lists = out; t.half = 500; for (const h of roofs) h.stale = true;
   }
 
   // ---------- cars that drive and people that walk: js/traffic.js ----------
@@ -178,13 +195,13 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     }
     if (best) { build(best); for (const h of herds) h.stale = true; }
     else for (const t of houses.values()) { if (t.mesh && !t.lists && p.y < LIMIT && Math.max(Math.abs(t.x - p.x), Math.abs(t.z - p.z)) - 500 < 640 * near_) { chimneys(t); if (!all) break; } else if (t.lists && !t.mesh) t.lists = null; }
-    if (all) { for (const h of herds) fill(h, p, h === pots ? houses.values() : tiles.values()); traffic.restart(); }
+    if (all) { for (const h of herds) fill(h, p, roofs.has(h) ? houses.values() : tiles.values()); traffic.restart(); }
   }
   let turnOf = 0;
   function update(dt, p, state, houses) {
     // the things that stand still: check one kind every frame, and only if you moved
     if (SD.cam) { const e = SD.cam.matrixWorld.elements; eye.x = -e[8]; eye.y = -e[9]; eye.z = -e[10]; eye.on = true; }
-    for (let i = 0; i < herds.length; i++) { const h = herds[turnOf = (turnOf + 1) % herds.length]; if (h.stale || Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z) > 9 || h.ex * eye.x + h.ey * eye.y + h.ez * eye.z < 0.985) { if (p.y > h.levels[h.levels.length - 1].r + 60 && h.levels.every((l) => !l.m.visible)) { h.x = p.x; h.y = p.y; h.z = p.z; continue; } fill(h, p, h === pots ? houses.values() : tiles.values()); break; } }
+    for (let i = 0; i < herds.length; i++) { const h = herds[turnOf = (turnOf + 1) % herds.length]; if (h.stale || Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z) > 9 || h.ex * eye.x + h.ey * eye.y + h.ez * eye.z < 0.985) { if (p.y > h.levels[h.levels.length - 1].r + 60 && h.levels.every((l) => !l.m.visible)) { h.x = p.x; h.y = p.y; h.z = p.z; continue; } fill(h, p, roofs.has(h) ? houses.values() : tiles.values()); break; } }
     traffic.update(dt, p, state, near_);
   }
   // you can't walk through cars, people, lamps, trees and chimneys (this only counts while you walk, never while you fly)

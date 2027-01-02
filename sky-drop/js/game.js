@@ -9,7 +9,7 @@
   const keep = () => { try { localStorage.setItem('skydrop', JSON.stringify(save)); } catch (e) { /* that's ok */ } };
 
   // ---------- set up the 3D ----------
-  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });      // some computers have two graphics cards: ask for the fast one
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, 1, 9500);
   SD.renderer = renderer; renderer.localClippingEnabled = true; cam.layers.enable(1);
   SD.World.init(scene, renderer); SD.Sky.build(scene, renderer); SD.Birds.build(scene); P.build(scene); SD.Crash.build(scene); SD.Crash.buildWrecks(scene, SD.streets.shapes);
@@ -132,7 +132,7 @@
   }
   // in the menu: go to the closest button in the direction of the stick
   function choose(dx, dy) {
-    const all = [$('play'), ...$('jumps').querySelectorAll('button')], old = $('menu').querySelector('.chosen') || $('play'), at = (b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [ox, oy] = at(old);
+    const all = [$('play'), $('gfx'), ...$('jumps').querySelectorAll('button')], old = $('menu').querySelector('.chosen') || $('play'), at = (b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [ox, oy] = at(old);
     let best = null, bd = 1e9; for (const b of all) { if (b === old) continue; const [bx, by] = at(b), go = (bx - ox) * dx + (by - oy) * dy, side = Math.abs((bx - ox) * dy) + Math.abs((by - oy) * dx); if (go > 4 && (dy || side < 12) && go + side * 0.4 < bd) { bd = go + side * 0.4; best = b; } }
     for (const b of all) b.classList.toggle('chosen', b === (best || old)); (best || old).scrollIntoView({ block: 'nearest' });
   }
@@ -151,7 +151,7 @@
     if (typeof i === 'number') ti = i;
     Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
     SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); SD.Crash.reset(); SD.World.heal(); SD.World.fans(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0; shake = 0;
-    say(T[ti].place.name, 1.6); snapCam = true;
+    say(T[ti].place.name, 1.6); snapCam = true; tryNicer();
   }
   function nextJump() { goUp((ti + 1) % T.length); }
 
@@ -181,7 +181,7 @@
     if (J.over) return; J.over = true;
     let hit = null, dist = 1e9;
     for (const t of T) { if (t.map !== T[ti].map || t.solid.off) continue; const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z); if (d < dist) { dist = d; hit = t; } }
-    const on = !e.tree && dist <= hit.r && Math.abs(P.pos.y - hit.y) < 3, k = dist / hit.r, spot = on ? null : e.tree ? { title: e.chute ? 'Stuck in a tree!' : 'Saved by a tree!', name: 'Landing in a tree', points: S.treeLanding } : SD.World.spot(P.pos);
+    const on = !e.tree && dist <= hit.r && Math.abs(P.pos.y - (hit.high ? hit.high(P.pos.x, P.pos.z) : hit.y)) < 3, k = dist / hit.r, spot = on ? null : e.tree ? { title: 'Saved by a tree!', name: 'Landing in a tree', points: S.treeLanding } : SD.World.spot(P.pos);
     const land = on ? (k < 0.17 ? S.bullseye : k < 0.5 ? S.nearMiddle : S.onTarget) : spot ? spot.points : dist < 120 ? S.almost : 0;
     const soft = !e.water && !e.tree && e.down < 2.2 ? S.softLanding : 0, ringPts = J.points, total = ringPts + land + soft, id = T[ti].place.id;
     const all = T[ti].rings.length, right = on && hit === T[ti], stars = right ? 1 + (J.rings >= all * 0.5 ? 1 : 0) + (J.rings >= all * 0.8 && k < 0.5 ? 1 : 0) : 0;
@@ -204,9 +204,11 @@
     if (name === 'bounce') { Snd.boing(); say('Boing!', 1); }
     if (name === 'volcano') { Snd.boom(); say('Volcano launch!', 1.6); }
     if (name === 'splat') {
-      J.over = true; J.points = 0; shake = 1; $('msg').classList.remove('on'); SD.Crash.start(e, P.pos); const poor = e.kind === 'water' ? 0 : SD.World.hit(P.pos.x, P.pos.z, P.pos.y, e.kind === 'car' ? 1.9 : 1.5); text('why', e.kind === 'wall' ? 'Watch out for the houses' : e.kind === 'car' ? 'You flattened a car! Open your parachute sooner' : poor ? 'You landed on somebody! Open your parachute sooner' : 'Open your parachute sooner'); if (e.car) SD.World.wreck(e.car);
+      J.over = true; J.points = 0; shake = 1; $('msg').classList.remove('on'); SD.Crash.start(e, P.pos); const poor = e.kind === 'water' ? 0 : SD.World.hit(P.pos.x, P.pos.z, P.pos.y, e.kind === 'car' ? 1.9 : 1.5); const what = e.kind === 'car' ? 'car' : e.kind === 'water' ? (e.lava ? 'lava' : 'water') : poor && e.kind !== 'wall' ? 'person' : SD.World.nameOf(P.pos, e); text('why', SD.JOKES[what][0]); save.told_ = (save.told_ || []).slice(-140); text('joke', SD.joke(what, save.told_)); keep(); if (e.car) SD.World.wreck(e.car);
       if (e.kind === 'water') { Snd.splash(); Snd.bubbles(); } else if (e.kind === 'head') Snd.slam(); else if (e.kind === 'wall') Snd.splat(); else if (e.kind === 'car') Snd.crunch(); else Snd.belly(); Snd.wasted();
     }
+    if (name === 'snap') { SD.Crash.snap(P.pos); Snd.rustle(false); }
+    if (name === 'oof') { shake = 0.45; SD.Crash.oof(e, P.pos); if (e.water) Snd.splash(); else Snd.belly(); Snd.oof(); const o = $('oof'); o.classList.remove('on'); void o.offsetWidth; o.classList.add('on'); }
     if (name === 'tree') { shake = e.chute ? 0.3 : 0.9; SD.Crash.treeHit(e, P.pos); Snd.rustle(!e.chute); }
     if (name === 'thud') { shake = 0.6; SD.Crash.thud(e, P.pos); if (!e.water) SD.World.hit(P.pos.x, P.pos.z, P.pos.y, 1.5); if (e.water) { Snd.splash(); Snd.bubbles(); } else Snd.belly(); }
   };
@@ -215,22 +217,23 @@
   const C = { yaw: 0, pitch: 0.3, dist: 20, up: 4, fov: 65, roll: 0, near: 1, wall: 1, lift: 0, was: '', eye: new THREE.Vector3() }, turnBy = (d) => { d %= Math.PI * 2; return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; }; let snapCam = true, punch = 0, shake = 0;
   function camera(dt) {
     const v = P.vel, hs = Math.hypot(v.x, v.z), sp = v.length(), st = P.state;
-    let w = { pitch: 0.11, dist: 24, up: 4.5, fov: S.viewSlow, rate: 5 };
+    let w = { pitch: 0.13, dist: 7.2, up: 0.2, fov: S.viewSlow, rate: 5 };
     if (st === 'drop') w = { pitch: U.clamp(Math.atan2(-v.y, hs + 6), -0.3, 1.18), dist: 5.9 - P.dive * 1.3, up: 1.2, fov: calm ? 70 : U.lerp(S.viewSlow, S.viewFast, U.smooth(20, 102, sp)), rate: 4.5 };
     else if (st === 'chute') w = { pitch: 0.42, dist: 21, up: 5.2, fov: S.viewSlow + (calm ? 0 : U.clamp(sp - 14, 0, 20) * 0.7), rate: 2.6 };
     else if (st === 'ground') w = { pitch: 0.13, dist: 5.6, up: 0.9, fov: S.viewSlow, rate: 4 };
-    else if (st === 'splat') w = { pitch: P.crash.kind === 'water' ? 0.5 : 0.3, dist: P.crash.kind === 'car' ? 6.4 : 4.3, up: P.crash.kind === 'car' ? 0.9 : 0.4, fov: S.viewSlow, rate: 7 };
-    else if (st === 'tree') w = { pitch: 0.22, dist: P.tree.chute ? 7.5 : 5.4, up: 0.9, fov: S.viewSlow, rate: 3.5 };
+    else if (st === 'splat') w = { pitch: { water: 0.5, belly: 0.86, car: P.crash.head ? 0.5 : 0.8, head: 0.4 }[P.crash.kind] || 0.3, dist: P.crash.kind === 'car' ? 5.8 : 4.3, up: P.crash.kind === 'car' ? 0.9 : P.crash.kind === 'belly' ? 0 : 0.4, fov: S.viewSlow, rate: 7 };      // (from above, or you don't see the hole)
+    else if (st === 'tree') w = P.tree.down ? { pitch: 0.42, dist: 4.6, up: 0.3, fov: S.viewSlow, rate: 5 } : { pitch: 0.16, dist: 7.5, up: 0.4, fov: S.viewSlow, rate: 6 };
     const mine = eyes && st !== 'splat' && st !== 'tree';                 // first person: the camera is in your head (but in a crash, or in a tree, you see yourself)
     if (mine) { if (st === 'ground') w.pitch = 0.04; else if (st === 'chute') w.pitch = 0.3; else if (st === 'plane') w.pitch = 0.16; else { w.pitch = Math.min(w.pitch, 0.98); w.fov = Math.min(w.fov + 4, 92); } if (st !== 'drop') w.fov += 8; }
     if (keys.lookL || keys.lookR) lookBy(((keys.lookR ? 1 : 0) - (keys.lookL ? 1 : 0)) * 2.4 * dt, 0);
     if (st !== C.was) { if (C.was === 'ground' && !snapCam) { look.x = turnBy(C.yaw + look.x - P.yaw); C.yaw = P.yaw; } C.was = st; }
     // first person: you turn your whole body when you look around, so you fly where you look
     if (mine && !snapCam && look.x && (st === 'drop' || st === 'chute')) { P.yaw += look.x; C.yaw += look.x; look.x = 0; }
-    P.face(mine && st === 'plane' ? look.x : 0);
+    if (st === 'plane') P.face(1.35 + (mine ? U.clamp(look.x, -1, 1) * 0.5 : 0));
     const go = (k, to, r) => { C[k] = snapCam ? to : U.damp(C[k], to, r, dt); };
     // in the air the camera turns with you. On the ground it stands still, and you walk where it looks
-    if (snapCam) C.yaw = P.yaw; else if (st === 'splat') C.yaw += turnBy(P.yaw + (P.crash.kind === 'wall' && !P.crash.down ? 0.7 : 0.95) + P.timer * 0.1 - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st === 'tree') { if (P.timer < 1.2) C.yaw += turnBy(Math.atan2(-P.tree.ox, -P.tree.oz) + 0.55 - C.yaw) * (1 - Math.exp(-7 * dt)); }
+    const side = st === 'plane' && !mine ? -0.98 : 0;       // in the plane you see yourself in the door, from the side
+    if (snapCam) C.yaw = P.yaw + side; else if (st === 'plane') C.yaw += turnBy(P.yaw + side - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st === 'splat') C.yaw += turnBy(P.yaw + (P.crash.kind === 'wall' && !P.crash.down ? 0.7 : 0.95) + P.timer * 0.1 - C.yaw) * (1 - Math.exp(-5 * dt)); else if (st === 'tree') { if (P.timer < 1.2) C.yaw += turnBy(Math.atan2(-P.tree.ox, -P.tree.oz) + 0.55 - C.yaw) * (1 - Math.exp(-7 * dt)); }
     else if (st !== 'ground') C.yaw += turnBy(P.yaw - C.yaw) * (1 - Math.exp(-(st === 'drop' ? 9 : 5) * dt));
     go('pitch', w.pitch, w.rate); go('dist', w.dist, w.rate); go('up', w.up, w.rate); go('fov', w.fov, st === 'chute' ? 6 : 4); go('roll', calm || st === 'ground' ? 0 : P.turn * 0.12, 5); snapCam = false;
     punch = Math.max(0, punch - dt * 2.2);
@@ -259,21 +262,23 @@
   let sayT = 0, popT = 0, beep = 0;
   function say(t, secs, small) { $('say').textContent = t; $('small').textContent = small || ''; $('msg').classList.add('on'); sayT = secs || 1.2; }
   function pop(t) { const e = $('pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); popT = 1; }
+  // somebody says something: you hear it, and you can read it
+  let talkT = 0; function speak(who, t) { const e = $('talk'); e.textContent = t; e.dataset.who = who; e.classList.add('on'); talkT = 1.35; Snd.speak(who, t); }
   const HINTS = {
-    plane: [['Space', 'jump'], ['A D', 'steer the plane'], ['V', 'first person']],
+    plane: [['Space', 'jump'], ['Q E', 'look around'], ['V', 'first person']],
     drop: [['A D', 'turn'], ['W', 'fly far'], ['S', 'brake'], ['Shift', 'dive'], ['Space', 'parachute']],
     chute: [['A D', 'turn'], ['W', 'fast and steep'], ['S', 'float, and land softly']],
     ground: [['W A S D', 'walk'], ['Q E', 'turn the camera'], ['V', 'first person'], ['R', 'jump again'], ['N', 'next jump']],
-    splat: [['Space', 'try again']], tree: [['Space', 'climb down'], ['Q E', 'turn the camera'], ['R', 'jump again']],
+    splat: [['Space', 'try again']], tree: [['Space', 'get up'], ['Q E', 'turn the camera'], ['R', 'jump again']],
   };
   const PAD_HINTS = {
-    plane: [['A', 'jump'], ['Left stick', 'steer the plane'], ['View', 'first person']],
+    plane: [['A', 'jump'], ['Right stick', 'look around'], ['View', 'first person']],
     drop: [['Left stick', 'turn, fly far, brake'], ['RT', 'dive'], ['A', 'parachute']],
     chute: [['Left stick', 'turn'], ['Up', 'fast and steep'], ['Down', 'float, and land softly']],
     ground: [['Left stick', 'walk'], ['Right stick', 'turn the camera'], ['View', 'first person'], ['Y', 'jump again'], ['X', 'next jump']],
-    splat: [['A', 'try again']], tree: [['A', 'climb down'], ['Right stick', 'turn the camera'], ['Y', 'jump again']],
+    splat: [['A', 'try again']], tree: [['A', 'get up'], ['Right stick', 'turn the camera'], ['Y', 'jump again']],
   };
-  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: 'Again', tree: 'Down' };
+  const MAIN = { plane: 'Jump', drop: 'Parachute', chute: '', ground: 'Hop', splat: 'Again', tree: 'Get up' };
   const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
   function hud(dt) {
     const st = P.state, floor = SD.World.floorAt(P.pos.x, P.pos.z, P.pos.y).y, high = Math.max(0, P.pos.y - floor), sp = st === 'plane' ? S.planeSpeed : P.vel.length();
@@ -284,8 +289,10 @@
     // countdown in the plane: jump at the right moment
     if (st === 'plane') {
       const e = T[ti].exit, d = (e.x - P.pos.x) * Math.sin(P.yaw) + (e.z - P.pos.z) * Math.cos(P.yaw), s = d / S.planeSpeed;
-      text('count', s > 3 || s < -1.6 ? '' : s > 0 ? String(Math.ceil(s)) : 'Jump!');
+      text('count', s > 3 || s < -1.6 ? '' : s > 0 ? String(Math.ceil(s)) : 'Jump!'); P.plane.go = s < 0.02 && s > -1.6; P.plane.talk = s < 5 && s > 3.5;
+      if (!menuOpen) { if (s < 4.85 && !J.asked) { J.asked = true; speak('pilot', 'You ready?'); } if (s < 3.65 && !J.said) { J.said = true; speak('you', 'Yeah, I’m ready!'); } if (s < -9) { goUp(ti); say('One more round!', 1.4); } }      // too late? Then the pilot flies around again
     } else text('count', '');
+    if (talkT > 0 && (talkT -= dt) <= 0) $('talk').classList.remove('on');
     // open your parachute!
     const danger = st === 'drop' && P.vel.y < -20 && high < 90 + -P.vel.y * 2.4;
     $('warn').classList.toggle('on', danger); if (danger && (beep -= dt) < 0) { beep = 0.42; Snd.warn(); }
@@ -345,16 +352,29 @@
     }
     if (P.state === 'splat' && (P.timer > P.crash.end || (press && P.timer > 0.9))) goUp();
   }
-  // Is this computer or phone having a hard time? Then draw a bit less far and less sharp, so it stays smooth.
-  const EASIER = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8], [0.4, 0.62]]; let easy = 0, slow = [], slowTime = 0, before = 0, useless = 0;
-  function keepSmooth(ms) {
-    if (SD.testing || menuOpen || ms > 5000) return;                    // (a very long frame = you were in another tab)
-    slow.push(ms); slowTime += ms; if (slow.length < 45 && (slowTime < 2200 || slow.length < 5)) return;
-    const usual = slow.sort((a, b) => a - b)[slow.length >> 1]; slow = []; slowTime = 0;     // the middle one, so one little hiccup doesn't count
-    if (usual < 21 || easy === EASIER.length - 1) return;
-    if (before && usual > before * 0.93 && usual < 40) { if (++useless > 1) return; } else useless = 0; before = usual;         // it doesn't help? Then this screen is just slow, so keep it beautiful
-    easy = Math.min(EASIER.length - 1, easy + (usual > 60 ? 2 : 1)); const [far, s] = EASIER[easy]; sharp = s; resize(); for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(easy, renderer); SD.Sky.setQuality(far);
+  // The game is always as beautiful as it can be, unless you choose something else in the menu. Auto = when it is not smooth, draw a bit less far and less sharp. Fast = always do that.
+  const LEVELS = [[1, 1.5], [0.8, 1.2], [0.62, 1], [0.45, 0.8], [0.4, 0.65], [0.35, 0.5]], LAST = LEVELS.length - 1, LOOKS = { best: 'Beautiful', auto: 'Auto', fast: 'Fast' };      // [how far we draw, how sharp]
+  let easy = 0, slow = [], slowTime = 0, rest = 0, slowBefore = false, first = null, stuck = false, good = 0, drag = 0; const ups = {};
+  function setLevel(n) {
+    slow = []; slowTime = 0; slowBefore = false; good = 0; rest = 6; if (n === easy) return; easy = n; const [far, s] = LEVELS[n]; sharp = s; resize();
+    for (const m of Object.values(SD.World.maps)) if (m.quality) m.quality(far); SD.HD.setQuality(n, renderer); SD.Sky.setQuality(far); if (save.look === 'auto' && save.easy !== n) { save.easy = n; keep(); }
   }
+  function keepSmooth(ms) {
+    if (SD.testing || menuOpen || ms > 5000) return;          // (a very long frame = you were in another tab)
+    if (rest > 0) { rest--; return; }
+    slow.push(ms); slowTime += ms; if (slow.length < 30 && (slowTime < 800 || slow.length < 4)) return;
+    const usual = slow.sort((a, b) => a - b)[slow.length >> 1]; slow = []; slowTime = 0;     // the middle one, so one little hiccup doesn't count
+    if (usual < 21) { good++; slowBefore = false; return; } good = 0; if (stuck) return;
+    if (save.look === 'best') { if (usual > 30 && ++drag === 6 && !save.told) { save.told = true; keep(); say('Not smooth? Menu: Graphics', 4); } return; }      // we never change it ourselves, we only tell you about the button (one time)
+    if (!slowBefore && usual < 45) { slowBefore = true; return; }        // a bit slow: look once more before we do something
+    if (easy === LAST) { if (first && first.ms < 45 && usual > first.ms * 0.85) { stuck = true; setLevel(first.level); } return; }      // nothing helps? Then this screen is just slow, so make it beautiful again
+    if (!first) first = { ms: usual, level: easy }; setLevel(Math.min(LAST, easy + (usual > 90 ? 3 : usual > 45 ? 2 : 1)));
+  }
+  // it was very smooth during your last jump? Then try one step more beautiful (not more than 2 times)
+  function tryNicer() { if (save.look !== 'auto' || !easy || good < 8 || (ups[easy] = (ups[easy] || 0) + 1) > 2) return; first = null; setLevel(easy - 1); }
+  function useLook(l) { save.look = LOOKS[l] ? l : 'best'; $('gfx').textContent = 'Graphics: ' + LOOKS[save.look]; first = null; stuck = false; setLevel(save.look === 'best' ? 0 : save.look === 'fast' ? 2 : Math.min(LAST, Math.max(0, save.easy | 0))); }
+  $('gfx').addEventListener('click', () => { const l = Object.keys(LOOKS); save.easy = 0; useLook(l[(l.indexOf(save.look) + 1) % l.length]); keep(); $('gfx').blur(); });
+  useLook(save.look);
   // The first time the graphics card draws something new (a cloud from the inside, your parachute, a person) it has to think for a moment: that was the lag!
   // So we draw everything once in ONE tiny pixel, a few things at a time, before you need it.
   const known = new Set(), cold = [], warmCam = new THREE.PerspectiveCamera(60, 1, 0.1, 9000); warmCam.layers.set(5); let warmT = 0, warmed = 0;
@@ -381,7 +401,7 @@
   }
   drawJumps(); SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]);
   SD.cam = cam;
-  SD.game = { get easy() { return easy; }, get cold() { return cold.length; }, get warmed() { return warmed; }, get eyes() { return eyes; }, useEyes, look, C, tick, goUp, J, next, T, get ti() { return ti; }, save };
+  SD.game = { get easy() { return easy; }, keepSmooth, tryNicer, get cold() { return cold.length; }, get warmed() { return warmed; }, get eyes() { return eyes; }, useEyes, look, C, tick, goUp, J, next, T, get ti() { return ti; }, save };
   $('play').disabled = false; $('play').textContent = 'Play';
   requestAnimationFrame(frame);
 })();
