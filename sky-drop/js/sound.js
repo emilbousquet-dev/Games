@@ -1,5 +1,5 @@
 // ============================================================
-//  SKY DROP: SOUNDS (made with math, no sound files!)
+//  SKY DROP: SOUNDS (made with math), AND VOICES (js/voices.js)
 // ============================================================
 SD.Sound = (function () {
   let ctx, out, wind, windF, rumble, motor, muted = false, noise;
@@ -35,7 +35,14 @@ SD.Sound = (function () {
     miss() { tone(220, 0, 0.18, 'triangle', 0.14, 160); },
     jump() { puff(1800, 0.7, 0.5, 200); },
     open() { puff(2600, 0.5, 0.9, 120); tone(130, 0.04, 0.4, 'sine', 0.5, 45); },
-    speak() {},
+    // somebody says something: what = ready, yes, oof, excuse, cheer. who = pilot, you, woman, man, kid. side = -1 left ... 1 right. Gives back the words
+    speak(what, who, vol = 1, side = 0, wait = 0) {
+      const all = (SD.VOICES || []).filter((v) => v[0] === what && v[1] === who); if (!all.length) return ''; const fresh = all.filter((v) => !v.used), l = fresh.length ? fresh : all; if (!fresh.length) for (const v of all) v.used = false; const v = l[Math.floor(Math.random() * l.length)]; v.used = true;
+      if (ctx && !muted) { const play = (b) => { const s = ctx.createBufferSource(), g = ctx.createGain(), n = ctx.currentTime + wait; s.buffer = b; s.playbackRate.value = who === 'pilot' || who === 'you' ? 1 : 0.94 + Math.random() * 0.13; g.gain.value = vol; let to = out; if (ctx.createStereoPanner && side) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-0.9, Math.min(0.9, side)); p.connect(out); to = p; } if (who === 'pilot') { const f = ctx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = 1700; f.gain.value = 7; f.connect(to); to = f; } s.connect(g); g.connect(to); s.start(n); };
+        if (v.sound) play(v.sound); else { const b = atob(v[3]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); ctx.decodeAudioData(a.buffer, (s) => { v.sound = s; play(s); }, () => {}); } }
+      return v[2];
+    },
+    click() { tone(1500, 0, 0.03, 'square', 0.12, 900); tone(900, 0.06, 0.05, 'square', 0.08); },
     oof() { tone(210, 0, 0.10, 'sawtooth', 0.10, 150); tone(150, 0.07, 0.22, 'sawtooth', 0.09, 85); puff(700, 0.16, 0.5, 260); },
     splat() { puff(900, 0.35, 1, 70); tone(190, 0, 0.35, 'square', 0.12, 50); },
     splash() { puff(4200, 0.9, 0.8, 300); tone(120, 0, 0.3, 'sine', 0.5, 45); },

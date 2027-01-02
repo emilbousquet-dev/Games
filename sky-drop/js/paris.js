@@ -276,30 +276,40 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   // ---------- the trees: 155 000 of them, in squares of 500 m ----------
   const TT = DATA.treeTile, spots = bytes(DATA.trees), woods = []; { let at = 0; const h = DATA.treeHeads; for (let i = 0; i < h.length; i += 3) { woods.push({ i: h[i], j: h[i + 1], n: h[i + 2], at, x: (h[i] + 0.5) * TT, z: (h[i + 1] + 0.5) * TT, near: null, far: null }); at += h[i + 2]; } }
   const paintGeo = (g, hex) => { const n = g.attributes.position.count, k = []; c.set(hex); for (let i = 0; i < n; i++) k.push(c.r, c.g, c.b); if (g.index) g = g.toNonIndexed(); const m = []; for (let i = 0; i < g.attributes.position.count; i++) m.push(k[0], k[1], k[2]); g.setAttribute('color', new THREE.Float32BufferAttribute(m, 3)); g.computeVertexNormals(); return g; };
+  // a tree is a few round lumps of leaves. And no tree looks like the next one
+  const ROUND = [[0, 9.3, 0, 2.5], [1.75, 7.5, 0.7, 2.0], [-1.6, 7.9, 1.2, 1.95], [-0.4, 7.2, -1.9, 2.0], [0.7, 10.7, -0.4, 1.55], [0.1, 6.6, 0.2, 1.9]], SHAPES_ = [
+    [[0, 9.4, 0, 2.3], [2.0, 7.3, 0.7, 1.75], [-1.9, 7.8, 1.3, 1.7], [-0.5, 6.9, -2.2, 1.75], [0.8, 10.9, -0.5, 1.35], [0.3, 7.0, 2.1, 1.6], [1.6, 9.1, -1.4, 1.45], [-1.5, 9.7, -0.9, 1.4]],
+    [[0.2, 11.0, 0, 1.45], [1.1, 9.4, 0.8, 1.5], [-1.1, 9.0, 0.6, 1.5], [0.2, 8.8, -1.3, 1.45], [1.5, 7.2, -0.5, 1.5], [-1.4, 6.7, -0.7, 1.45], [0.2, 6.6, 1.6, 1.5], [0, 7.8, 0, 1.6], [-0.5, 10.3, -0.4, 1.3]],
+    [[0.4, 8.5, 0.3, 2.1], [2.7, 7.6, 0.3, 1.5], [-2.5, 7.2, 0.9, 1.6], [-1.0, 7.4, -2.5, 1.5], [1.5, 7.0, 2.3, 1.45], [1.3, 7.9, -1.9, 1.5], [-1.3, 9.2, 0.8, 1.5], [-0.9, 6.9, 2.4, 1.3], [0.6, 9.9, -0.7, 1.2]]];
   // a tree close to you is made of little pictures of branches. Far away it's just a round shape with spots.
-  function leafyTree(cards, size) {
+  function leafyTree(cards, size, LUMPS = ROUND, wood = false) {
     const pos = [], nor = [], uv = [], col = []; let q = 9; const R = () => (q = q * 16807 % 2147483647) / 2147483647, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Euler();
     const put = (x, y, z, n, s, t, k) => { pos.push(x, y, z); nor.push(n.x, n.y, n.z); uv.push(s, t); col.push(k[0], k[1], k[2]); };
-    const LUMPS = [[0, 9.3, 0, 2.5], [1.75, 7.5, 0.7, 2.0], [-1.6, 7.9, 1.2, 1.95], [-0.4, 7.2, -1.9, 2.0], [0.7, 10.7, -0.4, 1.55], [0.1, 6.6, 0.2, 1.9]];      // a tree is a few round lumps of leaves
     for (let i = 0; i < cards; i++) {
       const L = LUMPS[i % LUMPS.length], m = Math.floor(i / LUMPS.length), each = Math.ceil(cards / LUMPS.length), h = 1 - 2 * (m + 0.5) / each, r = Math.sqrt(1 - h * h), g = i * 2.39996, n = new THREE.Vector3(Math.cos(g) * r, h, Math.sin(g) * r), k = L[3] * (0.72 + R() * 0.14), X = L[0] + n.x * k, Y = L[1] + n.y * k, Z = L[2] + n.z * k;
       e.set(Math.asin(-n.y) + (R() - 0.5) * 0.9, Math.atan2(n.x, n.z) + (R() - 0.5) * 0.9, R() * 6.28, 'YXZ'); a.set(1, 0, 0).applyEuler(e); b.set(0, 1, 0).applyEuler(e); const w = size * (0.85 + R() * 0.3), shade = (0.40 + 0.60 * Math.min(1, Math.max(0, (Y - 4.6) / 6.5 + n.y * 0.18))) * (0.84 + R() * 0.32), c3 = [shade, shade, shade];
       const at = (s, t) => { v.set(X, Y, Z).addScaledVector(a, s * w).addScaledVector(b, t * w); const o = new THREE.Vector3(v.x / 3.7, (v.y - 8) / 4 + 0.25, v.z / 3.7).normalize(); put(v.x, v.y, v.z, o, s * 0.5 + 0.5, t * 0.5 + 0.5, c3); };
       at(-1, -1); at(1, -1); at(1, 1); at(-1, -1); at(1, 1); at(-1, 1);
     }
-    const bark = [0.66, 0.38, 2.3]; for (let i = 0; i < 5; i++) { const A = i / 5 * 6.283, B = (i + 1) / 5 * 6.283, p = (t, y, r) => put(Math.cos(t) * r, y, Math.sin(t) * r, new THREE.Vector3(Math.cos(t), 0.2, Math.sin(t)), 0.5, 0.5, bark); p(A, 0, 0.42); p(A, 6.5, 0.25); p(B, 6.5, 0.25); p(A, 0, 0.42); p(B, 6.5, 0.25); p(B, 0, 0.42); }
+    // the trunk and the big branches: brown oak bark (uv above 2 = bark, see leafMat)
+    const limb = (pts, sides) => { for (let n = 1; n < pts.length; n++) { const [A, ra] = pts[n - 1], [B, rb] = pts[n], d = new THREE.Vector3().subVectors(B, A).normalize(), u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), w = new THREE.Vector3().crossVectors(d, u); const p = (i, O, r, h) => { const t = i / sides * 6.2832, m = new THREE.Vector3().addScaledVector(u, Math.cos(t)).addScaledVector(w, Math.sin(t)); put(O.x + m.x * r, O.y + m.y * r, O.z + m.z * r, m, 3 + i / sides, 3 + h, [1, 1, 1]); }; for (let i = 0; i < sides; i++) { p(i, A, ra, A.y); p(i + 1, B, rb, B.y); p(i, B, rb, B.y); p(i, A, ra, A.y); p(i + 1, A, ra, A.y); p(i + 1, B, rb, B.y); } } };
+    const at3 = (x, y, z) => new THREE.Vector3(x, y, z); if (!wood) limb([[at3(0, 0, 0), 0.40], [at3(0, 6.6, 0), 0.2]], 5);
+    else { limb([[at3(0, -0.1, 0), 0.62], [at3(0.02, 0.35, 0), 0.43], [at3(0.05, 2.2, 0.03), 0.35], [at3(0, 4.3, 0.06), 0.30], [at3(0.05, 6.6, 0), 0.2], [at3(0, 9.4, 0), 0.07]], 9); LUMPS.forEach(([x, y, z], i) => { if (Math.hypot(x, z) < 0.3) return; const y0 = 3.5 + (i % 4) * 0.7; limb([[at3(0, y0, 0), 0.17], [at3(x * 0.55, (y0 + y) / 2 - 0.2, z * 0.55), 0.11], [at3(x, y, z), 0.05]], 5); }); }
     const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
   }
   const nearTree = leafyTree(54, 1.5), midTree = leafyTree(18, 2.5), farTree = paintGeo(new THREE.OctahedronGeometry(1, 0).scale(4.3, 4.8, 4.3).translate(0, 7.8, 0), '#7d9455');
   { const p = farTree.attributes.position, n = farTree.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) - 7, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+  const heroes = SHAPES_.map((l) => leafyTree(190, 0.98, l, true));       // the trees right next to you: real branches, and a lot more leaves
   const leafMat = new THREE.MeshLambertMaterial({ map: HD.leafTexture(), alphaTest: 0.42, vertexColors: true, side: THREE.DoubleSide }), treeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   // light shines through leaves, and both sides of a leaf get the same light
   // and leaves between the camera and you are see-through, so a tree never hides you
   const youAt = { value: new THREE.Vector3(0, -1e4, 0) };
-  leafMat.onBeforeCompile = (s) => { s.uniforms.youAt = youAt; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n uniform vec3 youAt;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  leafMat.onBeforeCompile = (s) => { s.uniforms.youAt = youAt; s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n uniform vec3 youAt; ${HD.NOISE}`).replace('#include <color_fragment>', `float bark_ = step(2.0, vMapUv.y);
+    #include <color_fragment>
+    if (bark_ > 0.5) { vec2 q = vec2(vMapUv.x * 9.0, (vMapUv.y - 3.0) * 1.1), r = vec2(vMapUv.x * 26.0, (vMapUv.y - 3.0) * 3.4); float crack = vnoise(q) * 0.55 + vnoise(r) * 0.45; diffuseColor = vec4(mix(vec3(0.085, 0.050, 0.028), vec3(0.30, 0.20, 0.125), smoothstep(0.28, 0.72, crack)) * (0.85 + 0.3 * vnoise(q * 0.35 + 7.0)), 1.0); }`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
     { vec3 me = (viewMatrix * vec4(youAt, 1.0)).xyz, at = -vViewPosition; float far2 = dot(me, me); float lens_ = length(at); if (lens_ < 3.4 && lens_ < 1.4 + 2.0 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; if (far2 < 1600.0) { float t = clamp(dot(at, me) / max(far2, 0.01), 0.0, 1.0), d = length(at - me * t), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (d < (far2 < 1.5 ? 0.35 : 1.25) + 0.6 * n) discard; } }`); };
   treeMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (instanceMatrix * vec4(position, 1.0)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; ${HD.NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.35 + 0.9 * vnoise(vSpot.xz * 1.3 + vSpot.y);'); };
-  const GREENS = ['#a3b578', '#8a9f62', '#b9bf85', '#97aa70', '#7f955f'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
+  const GREENS = ['#a9ab7e', '#8f9a6a', '#bdb486', '#9ca376', '#84926a'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
   const gone = new Set(new Uint32Array(bytes(SD.STREET_MAP.noTrees).buffer));      // these trees would stand in the middle of a road
   const noTree = (q, x, z) => gone.has(q) || (((x > -52 && x < 14 && z > -670 && z < -370) || wet(x, z) || [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]].filter(([a, b]) => wet(x + a, z + b)).length > 3 || LAND.some((p) => !p.y && Math.hypot(p.x - x, p.z - z) < p.r + 7) || PADS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 4.5)) && !!gone.add(q));      // and no trees in the water, or where you land
   // every tree: where it stands, and how high it is (measured with a laser from a plane)
@@ -310,11 +320,21 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     m.computeBoundingSphere(); m.receiveShadow = true; map.group.add(m); w.mesh = m; w.level = -1;
   }
 
+  // The trees right around you (70 m) are swapped for the beautiful ones
+  const grove = heroes.map((g) => { const m = new THREE.InstancedMesh(g, leafMat, 60); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, GREENS[0]); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; map.group.add(m); return m; }), swapped = new Map(), zero = new THREE.Matrix4().makeScale(0, 0, 0), grovePos = { x: 1e9, z: 1e9 }, tintOf = new THREE.Color();
+  function growGrove(p, state) {
+    const r = p.y < 90 ? 62 * near_ : 0; if (state === 'tree' || state === 'splat' || (r ? Math.hypot(p.x - grovePos.x, p.z - grovePos.z) < 7 && grovePos.r === r : !swapped.size)) return; grovePos.x = p.x; grovePos.z = p.z; grovePos.r = r;
+    const want = []; if (r) for (const w of woods) { if (!w.mesh || Math.abs(w.x - p.x) > TT / 2 + r || Math.abs(w.z - p.z) > TT / 2 + r) continue; for (let q = 0; q < w.n; q++) { const o = (w.at + q) * 3, dx = w.i * TT + spots[o] * 2 + 1 - p.x, dz = w.j * TT + spots[o + 1] * 2 + 1 - p.z, d = dx * dx + dz * dz; if (d < r * r && !gone.has(w.at + q)) want.push([d, w, q]); } } want.sort((a, b) => a[0] - b[0]); want.length = Math.min(want.length, 110);
+    const now = new Set(want.map((e) => e[1].at + e[2])), dirty = new Set(); for (const [id, e] of swapped) if (!now.has(id)) { if (e.w.mesh && e.w.mesh === e.mesh) { e.mesh.setMatrixAt(e.q, e.old); dirty.add(e.mesh); } swapped.delete(id); } for (const m of grove) m.count = 0;
+    for (const [, w, q] of want) { const t = treeOf(w, q), m = grove[(t.a * 7 + t.b * 3) % 3]; if (m.count >= 60) { const e = swapped.get(w.at + q); if (e) { e.mesh.setMatrixAt(q, e.old); dirty.add(e.mesh); swapped.delete(w.at + q); } continue; } let e = swapped.get(w.at + q); if (!e || e.mesh !== w.mesh) { e = { w, q, mesh: w.mesh, old: new THREE.Matrix4() }; w.mesh.getMatrixAt(q, e.old); w.mesh.setMatrixAt(q, zero); dirty.add(w.mesh); swapped.set(w.at + q, e); } e.at = [m, m.count]; m.setMatrixAt(m.count, e.old); w.mesh.getColorAt(q, tintOf); m.setColorAt(m.count++, tintOf); }
+    for (const m of dirty) m.instanceMatrix.needsUpdate = true; for (const m of grove) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  }
+
   const treesOf = (i, j) => { const o = [], w = woods.find((q) => q.i === i && q.j === j); if (w) for (let q = w.at; q < w.at + w.n; q++) { const x = w.i * TT + spots[q * 3] * 2 + 1, z = w.j * TT + spots[q * 3 + 1] * 2 + 1; if (!noTree(q, x, z)) o.push(x, z); } return o; };
 
   // ---------- life in the streets: js/streets.js ----------
-  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf, touching: (x, h, z) => { solidAt(x, z); const c = SD.World.solidIn(map, x, 5, z); return c && Math.abs(c.y1 - h) < 7 ? c : null; } });
-  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); fronts.update(p, near_); };
+  streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf, ready: (x, z) => solidAt(x, z), touching: (x, h, z) => { solidAt(x, z); const c = SD.World.solidIn(map, x, 5, z); return c && Math.abs(c.y1 - h) < 7 ? c : null; } });
+  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); growGrove(p, SD.Player.state); fronts.update(p, near_, false, dt); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).
   const done = { x: 1e9, z: 1e9 };
@@ -345,7 +365,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       const w = woodAt.get(i * 1000 + j); if (!w || p.x < i * TT - 4 || p.x > (i + 1) * TT + 4 || p.z < j * TT - 4 || p.z > (j + 1) * TT + 4) continue;
       for (let q = 0; q < w.n; q++) {
         const o = (w.at + q) * 3, dx = p.x - (i * TT + spots[o] * 2 + 1), dz = p.z - (j * TT + spots[o + 1] * 2 + 1); if (dx * dx + dz * dz > 20 || gone.has(w.at + q)) continue;
-        const t = treeOf(w, q), k = t.k, r = 3.0 * t.w; if (Math.hypot(dx, dz) < r && p.y < 11.6 * k && p.y > 3.2 * k) return { x: p.x - dx, z: p.z - dz, y: 0, hang: Math.min(12, 7.6 * k), r, color: '#6f8a42', meshes: w.mesh ? [[w.mesh, q]] : [] };
+        const t = treeOf(w, q), k = t.k, r = 3.0 * t.w; if (Math.hypot(dx, dz) < r && p.y < 11.6 * k && p.y > 3.2 * k) return { x: p.x - dx, z: p.z - dz, y: 0, hang: Math.min(12, 7.6 * k), r, color: '#6f8a42', meshes: swapped.has(w.at + q) ? [swapped.get(w.at + q).at] : w.mesh ? [[w.mesh, q]] : [] };
       }
     }
     return null;
@@ -353,7 +373,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   map.fans = (t) => streets.fans(t); map.carAt = (p) => streets.carAt(p); map.wreck = (c) => streets.wreck(c); map.hit = (...a) => streets.hit(...a); map.heal = () => streets.heal();
   const solidAt = (x, z) => { const id = Math.floor(x / TILE) * 1000 + Math.floor(z / TILE), t = tiles.get(id); if (t && !t.solid) makeSolid(t, id); };
   // balconies, shop covers and doors close to you: js/facade.js
-  const fronts = map.fronts = SD.Facade.around(map, shapesOf, houseId, realOf, tiles, solidAt);
+  const fronts = map.fronts = SD.Facade.around(map, shapesOf, houseId, realOf, tiles, solidAt, pics);
   map.floor = (x, z) => { solidAt(x - 90, z - 90); solidAt(x + 90, z - 90); solidAt(x - 90, z + 90); solidAt(x + 90, z + 90); return { y: 0, water: wet(x, z) }; };
 
   // ---------- the famous models ----------

@@ -63,7 +63,7 @@
     if (e.repeat) return;
     if (e.code === 'Space') { pressMain = true; e.preventDefault(); }
     else if (e.code === 'KeyV') useEyes(!eyes); else if (e.code === 'KeyC') center();
-    else if (e.code === 'KeyR') goUp(); else if (e.code === 'KeyN') nextJump();
+    else if (e.code === 'KeyB') press(); else if (e.code === 'KeyR') goUp(); else if (e.code === 'KeyN') nextJump();
     else if (e.code === 'Escape' || e.code === 'KeyP') openMenu();
     else if (e.key === 'm' || e.key === 'M') say(Snd.toggle() ? 'Sound off' : 'Sound on');
   });
@@ -95,7 +95,7 @@
   $('tMain').addEventListener('pointerdown', (e) => { e.preventDefault(); pressMain = true; });
   $('tDive').addEventListener('pointerdown', (e) => { e.preventDefault(); touch.dive = true; });
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('tDive').addEventListener(n, () => { touch.dive = false; });
-  $('tMenu').addEventListener('click', () => openMenu()); $('tView').addEventListener('click', () => useEyes(!eyes));
+  $('tMenu').addEventListener('click', () => openMenu()); $('tView').addEventListener('click', () => useEyes(!eyes)); $('press').addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -125,7 +125,7 @@
     } else {
       pad.x = x; pad.y = y; pad.dive = !!now[7];
       if (hit(0)) pressMain = true;
-      if (hit(3)) goUp(); else if (hit(2)) nextJump(); else if (hit(9)) openMenu(); else if (hit(8)) useEyes(!eyes); else if (hit(11)) center();
+      if (hit(1)) press(); if (hit(3)) goUp(); else if (hit(2)) nextJump(); else if (hit(9)) openMenu(); else if (hit(8)) useEyes(!eyes); else if (hit(11)) center();
       const rx = axis(2), ry = axis(3); if (g.mapping === 'standard' && (rx || ry)) lookBy(rx * 2.8 * dt, ry * 1.8 * dt);
     }
     pad.was = now;
@@ -149,7 +149,7 @@
   const next = () => T[ti].rings.find((r) => r.state === 'wait') || null;
   function goUp(i) {
     if (typeof i === 'number') ti = i;
-    Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null });
+    Object.assign(J, { points: 0, chain: 0, rings: 0, over: false, land: null, asked: false, said: false });
     SD.World.showRings(T[ti]); SD.Sky.reset(T[ti]); P.enterPlane(T[ti]); SD.Birds.reset(T[ti]); SD.Crash.reset(); SD.World.heal(); SD.World.fans(T[ti]); SD.World.prepare(P.pos); pressMain = false; $('card').hidden = true; look.x = look.y = 0; shake = 0;
     say(T[ti].place.name, 1.6); snapCam = true; tryNicer();
   }
@@ -193,7 +193,7 @@
     const row = (n, v) => `<li><span>${n}</span><b>${v}</b></li>`;
     $('cRows').innerHTML = row(`Rings ${J.rings} of ${T[ti].rings.length}`, ringPts) + row(spot ? spot.name : on ? `Landing, ${Math.round(dist)} m from the middle` : `Landing, ${Math.round(dist)} m from a target`, land) + (soft ? row('Soft landing', soft) : '') + row('Top speed', Math.round(P.topSpeed * 3.6) + ' km/h');
     $('cTotal').textContent = total; $('cBest').textContent = record ? 'New record!' : 'Your best here: ' + (save.best[id] || 0);
-    $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on); if (document.pointerLockElement) document.exitPointerLock();
+    $('card').hidden = false; J.land = P.pos.clone(); Snd.land(on); if (on) cheers(k < 0.5 ? 13 : 8, 3.4); if (document.pointerLockElement) document.exitPointerLock();
   }
 
   SD.emit = (name, e) => {
@@ -201,6 +201,7 @@
     if (name === 'open') { Snd.open(); punch = 0; }
     if (name === 'land') onLand(e);
     if (name === 'hop') Snd.hop();
+    if (name === 'talk') { const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); speak(e.what, kindOf(e.who), 'Excuse me!', Math.min(1, 2.5 / (d + 1)), sideOf(e.x, e.z) * 0.6); }
     if (name === 'bounce') { Snd.boing(); say('Boing!', 1); }
     if (name === 'volcano') { Snd.boom(); say('Volcano launch!', 1.6); }
     if (name === 'splat') {
@@ -208,7 +209,7 @@
       if (e.kind === 'water') { Snd.splash(); Snd.bubbles(); } else if (e.kind === 'head') Snd.slam(); else if (e.kind === 'wall') Snd.splat(); else if (e.kind === 'car') Snd.crunch(); else Snd.belly(); Snd.wasted();
     }
     if (name === 'snap') { SD.Crash.snap(P.pos); Snd.rustle(false); }
-    if (name === 'oof') { shake = 0.45; SD.Crash.oof(e, P.pos); if (e.water) Snd.splash(); else Snd.belly(); Snd.oof(); const o = $('oof'); o.classList.remove('on'); void o.offsetWidth; o.classList.add('on'); }
+    if (name === 'oof') { shake = 0.45; SD.Crash.oof(e, P.pos); if (e.water) Snd.splash(); else Snd.belly(); Snd.oof(); Snd.speak('oof', 'you', 0.9); const o = $('oof'); o.classList.remove('on'); void o.offsetWidth; o.classList.add('on'); }
     if (name === 'tree') { shake = e.chute ? 0.3 : 0.9; SD.Crash.treeHit(e, P.pos); Snd.rustle(!e.chute); }
     if (name === 'thud') { shake = 0.6; SD.Crash.thud(e, P.pos); if (!e.water) SD.World.hit(P.pos.x, P.pos.z, P.pos.y, 1.5); if (e.water) { Snd.splash(); Snd.bubbles(); } else Snd.belly(); }
   };
@@ -263,7 +264,13 @@
   function say(t, secs, small) { $('say').textContent = t; $('small').textContent = small || ''; $('msg').classList.add('on'); sayT = secs || 1.2; }
   function pop(t) { const e = $('pop'); e.textContent = t; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); popT = 1; }
   // somebody says something: you hear it, and you can read it
-  let talkT = 0; function speak(who, t) { const e = $('talk'); e.textContent = t; e.dataset.who = who; e.classList.add('on'); talkT = 1.35; Snd.speak(who, t); }
+  let talkT = 0; function speak(what, who, t, vol, side) { const e = $('talk'), w = Snd.speak(what, who, vol, side) || t; e.textContent = w; e.dataset.who = who; e.classList.add('on'); talkT = 1.35; }
+  const kindOf = (c) => (!c.kind ? 'woman' : c.kind.kid ? 'kid' : c.kind.girl ? 'woman' : 'man'), sideOf = (x, z) => { const e = cam.matrixWorld.elements, dx = x - e[12], dz = z - e[14], l = Math.hypot(dx, dz) || 1; return (dx * e[0] + dz * e[2]) / l; };
+  // your fans shout: everybody has another voice
+  function cheers(n, secs) { const l = SD.streets && SD.World.map.fans ? SD.streets.people.filter((c) => c.fan && c.live && c.kind && !c.perch) : []; for (let i = 0; i < n; i++) { const c = l[Math.floor(Math.random() * l.length)]; Snd.speak('cheer', c ? kindOf(c) : ['woman', 'man', 'kid'][i % 3], 0.35 + Math.random() * 0.45, c ? sideOf(c.x, c.z) * 0.8 : Math.random() - 0.5, i ? Math.random() * secs : 0.1); } }
+  let hiT = 0; function hello(dt) { if ((hiT -= dt) > 0 || !SD.streets || P.pos.y > 130 || SD.World.map !== SD.World.maps.paris) return; hiT = 0.4; const st = P.state; if (st !== 'chute' && st !== 'drop' && st !== 'ground') return; for (const c of SD.streets.people) { if (!c.fan || !c.live || !c.kind || c.down) continue; const d = Math.hypot(c.x - P.pos.x, c.y - P.pos.y, c.z - P.pos.z); if (d > (c.perch ? 32 : 70) || (st === 'ground' && !c.perch) || Math.random() > (c.perch ? 0.5 : 0.06)) continue; Snd.speak('cheer', kindOf(c), Math.min(0.9, 9 / (d + 4) + 0.1), sideOf(c.x, c.z)); hiT = st === 'ground' ? 6 + Math.random() * 6 : 1.1 + Math.random() * 1.3; break; } }
+  // the button at a traffic light
+  let post = null; function press() { if (!post || P.state !== 'ground') return false; Snd.click(); const r = SD.streets.traffic.lights.press(post); say(r === 'go' ? 'Green man! You can walk.' : r === 'soon' ? 'Click! The cars get red now...' : 'Wait for the green man.', 1.6); return true; }
   const HINTS = {
     plane: [['Space', 'jump'], ['Q E', 'look around'], ['V', 'first person']],
     drop: [['A D', 'turn'], ['W', 'fly far'], ['S', 'brake'], ['Shift', 'dive'], ['Space', 'parachute']],
@@ -290,8 +297,9 @@
     if (st === 'plane') {
       const e = T[ti].exit, d = (e.x - P.pos.x) * Math.sin(P.yaw) + (e.z - P.pos.z) * Math.cos(P.yaw), s = d / S.planeSpeed;
       text('count', s > 3 || s < -1.6 ? '' : s > 0 ? String(Math.ceil(s)) : 'Jump!'); P.plane.go = s < 0.02 && s > -1.6; P.plane.talk = s < 5 && s > 3.5;
-      if (!menuOpen) { if (s < 4.85 && !J.asked) { J.asked = true; speak('pilot', 'You ready?'); } if (s < 3.65 && !J.said) { J.said = true; speak('you', 'Yeah, I’m ready!'); } if (s < -9) { goUp(ti); say('One more round!', 1.4); } }      // too late? Then the pilot flies around again
+      if (!menuOpen) { if (s < 4.85 && !J.asked) { J.asked = true; speak('ready', 'pilot', 'You ready?'); } if (s < 3.65 && !J.said) { J.said = true; speak('yes', 'you', 'Yeah, I’m ready!'); } if (s < -9) { goUp(ti); say('One more round!', 1.4); } }      // too late? Then the pilot flies around again
     } else text('count', '');
+    hello(dt); { const q = st === 'ground' && P.pos.y < 1 && SD.World.map === SD.World.maps.paris && SD.streets ? SD.streets.traffic.lights.button(P.pos.x, P.pos.z) : null; if (q !== post) { post = q; $('press').classList.toggle('on', !!q); } }
     if (talkT > 0 && (talkT -= dt) <= 0) $('talk').classList.remove('on');
     // open your parachute!
     const danger = st === 'drop' && P.vel.y < -20 && high < 90 + -P.vel.y * 2.4;

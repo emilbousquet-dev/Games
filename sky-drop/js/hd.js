@@ -105,7 +105,7 @@ SD.HD = (function () {
   function leafTexture() {
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); let s = 5; const R = () => (s = s * 16807 % 2147483647) / 2147483647;
     g.fillStyle = 'rgba(70,100,40,0.004)'; g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 900; i++) { const a = R() * 6.28, r = Math.pow(R(), 0.62) * 232, l = 30 + (i / 900) * 32 + R() * 14; g.save(); g.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); g.rotate(R() * 6.28); g.fillStyle = `hsl(${78 + R() * 26},${34 + R() * 18}%,${l}%)`; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.strokeStyle = `hsla(80,30%,${l - 16}%,.7)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.stroke(); g.restore(); }
+    for (let i = 0; i < 900; i++) { const a = R() * 6.28, r = Math.pow(R(), 0.62) * 232, l = 30 + (i / 900) * 32 + R() * 14; g.save(); g.translate(256 + Math.cos(a) * r, 256 + Math.sin(a) * r); g.rotate(R() * 6.28); g.fillStyle = `hsl(${70 + R() * 30},${26 + R() * 20}%,${l * 0.94}%)`; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill(); g.strokeStyle = `hsla(80,30%,${l - 16}%,.7)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.stroke(); g.restore(); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   // real grass (red), sand (green) and stone (blue) from very close by, for the ground of Paris and of the island

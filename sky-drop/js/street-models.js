@@ -74,14 +74,16 @@ SD.StreetModels = function () {
     const g = b.geometry(), n = g.attributes.normal; for (let i = 0; i < n0.count; i++) n.setXYZ(i, n0.getX(i), n0.getY(i), n0.getZ(i));
     return g;
   }
+  // the number plates: French ones, like AB-123-CD, but the letters and numbers are random for every car
+  const plates = (() => { const c = document.createElement('canvas'); c.width = 1184; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1184, 64); g.fillStyle = '#000'; g.font = 'bold 60px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'0123456789ABCDEFGHJKLMNPQRSTVWXYZ-'].forEach((k, i) => { g.save(); g.translate(i * 32 + 16, 35); g.scale(0.74, 1); g.fillText(k, 0, 0); g.restore(); }); const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.anisotropy = 4; return { value: t }; })();
   // the painter: it looks where a pixel is on the car, and decides: window? door? light? wheel?
   function carPaint(c) {
     const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uSun: HD.uSun, uHaze: HD.uHaze, uSky: HD.uSky, dim: { value: new THREE.Vector4(c.L / 2, c.W / 2, c.axle[0], c.axle[1]) }, seam: { value: new THREE.Vector4(...c.seam, c.style) }, win: { value: new THREE.Vector4(...c.win, c.wheel, c.base) }, belt: { value: c.belt } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 vE; varying vec3 vC, vCN, vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = extra; vC = position; vCN = normal; vSpot = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+      Object.assign(s.uniforms, { uSun: HD.uSun, uHaze: HD.uHaze, uSky: HD.uSky, dim: { value: new THREE.Vector4(c.L / 2, c.W / 2, c.axle[0], c.axle[1]) }, seam: { value: new THREE.Vector4(...c.seam, c.style) }, win: { value: new THREE.Vector4(...c.win, c.wheel, c.base) }, belt: { value: c.belt }, plateMap: plates });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 vE; varying vec3 vC, vCN, vSpot; varying float vPlate;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlate = 0.0;\n#ifdef USE_INSTANCING_COLOR\nvPlate = floor(fract(sin(dot(instanceColor, vec3(917.1, 4211.7, 3331.3))) * 437.585) * 8191.0);\n#endif\nvE = extra; vC = position; vCN = normal; vSpot = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec4 vE; varying vec3 vC, vCN, vSpot; uniform vec4 dim, seam, win; uniform float belt; float shiny = 0.0, clear_ = 0.0; ${HD.NOISE} ${HD.SKYFN}
+        varying vec4 vE; varying vec3 vC, vCN, vSpot; varying float vPlate; uniform sampler2D plateMap; uniform vec4 dim, seam, win; uniform float belt; float shiny = 0.0, clear_ = 0.0; ${HD.NOISE} ${HD.SKYFN}
         float on(float d) { return clamp(0.5 + d / max(fwidth(d), 1e-4), 0.0, 1.0); }                // 1 inside, 0 outside, with a soft edge
         float slab(float v, float a, float b) { return on(v - a) * on(b - v); }`).replace('#include <color_fragment>', `#include <color_fragment>
         vec3 p = vC, n0 = normalize(vCN), paint = diffuseColor.rgb, k = paint; float ax = abs(p.x), side = smoothstep(0.55, 0.7, abs(n0.x)), ends = smoothstep(0.5, 0.65, abs(n0.z)), R = win.z, L = dim.x, W = dim.y; clear_ = 1.0;
@@ -105,7 +107,8 @@ SD.StreetModels = function () {
           if (st > 0.5) red = step(p.z, -L + 0.12) * slab(p.y, 0.8, 1.35) * on(ax - W + 0.2);
           k = mix(k, mix(vec3(0.10, 0.11, 0.12), vec3(0.95, 0.97, 1.0), smoothstep(0.075, 0.05, abs(fract(ax / 0.19) - 0.5) * 0.19)), white); k = mix(k, vec3(0.42, 0.012, 0.015), red);
           float mouth = step(L - 0.3, p.z) * step(st, 1.5) * max(slab(p.y, low + 0.03, low + 0.12) * on(W * 0.46 - ax), slab(p.y, win.w + 0.09, win.w + 0.19) * on(W * 0.74 - ax)); k = mix(k, vec3(0.55), step(L - 0.3, p.z) * step(st, 1.5) * on(0.05 - length(vec2(p.x, p.y - low - 0.075)))); k = mix(k, vec3(0.02) + 0.03 * step(0.5, fract(p.y * 18.0)), mouth);
-          float py = p.z > 0.0 ? win.w + 0.2 : (st > 0.5 ? 0.75 : belt - 0.40), plate = ends * slab(p.y, py, py + 0.11) * on(0.26 - ax); k = mix(k, mix(vec3(0.85), vec3(0.03, 0.10, 0.45), step(0.215, ax)) * (1.0 - 0.8 * step(ax, 0.17) * slab(p.y, py + 0.03, py + 0.08) * step(0.45, fract(p.x * 17.0))), plate);
+          float py = p.z > 0.0 ? win.w + 0.2 : (st > 0.5 ? 0.75 : belt - 0.40), plate = ends * slab(p.y, py, py + 0.11) * on(0.26 - ax); float id_ = floor(vPlate + 0.5), u_ = (p.x * sign(p.z) + 0.205) / 0.41 * 9.0, c_ = clamp(floor(u_), 0.0, 8.0), h_ = h21(vec2(id_ * 0.37 + c_ * 7.3, c_ * 3.1 + 1.7)), ch_ = c_ == 2.0 || c_ == 6.0 ? 33.0 : c_ > 2.5 && c_ < 5.5 ? floor(h_ * 9.999) : 10.0 + floor(h_ * 22.999), gx_ = fwidth(p.x) / 0.41 * 9.0 * 32.0 / 1184.0;
+          vec3 ink_ = ax < 0.205 ? textureGrad(plateMap, vec2((ch_ + 0.06 + 0.88 * fract(u_)) * 32.0 / 1184.0, (p.y - py - 0.008) / 0.094), vec2(gx_, 0.0), vec2(0.0, fwidth(p.y) / 0.094)).rgb : vec3(1.0); k = mix(k, mix(vec3(0.85) * ink_, vec3(0.03, 0.10, 0.45), step(0.215, ax)), plate);
           k = mix(k, vec3(0.03), on(win.w + 0.09 - p.y));
           float arch = on(R * 1.17 - wd) * step(W * 0.7, ax); k = mix(k, vec3(0.012), arch); float rr = wd / R; k = mix(k, vec3(0.30), arch * smoothstep(0.68, 0.62, rr) * step(0.1, px * 8.0));     // (far away the wheels are only painted)
           k = mix(k, vec3(0.018, 0.024, 0.03), glass); shiny = glass; clear_ = (1.0 - arch) * (1.0 - mouth);
@@ -119,7 +122,8 @@ SD.StreetModels = function () {
   }
   CARS.taxi = { ...CARS.sedan, taxi: true };
   const PAINTS = [['#e8e9ea', 24], ['#c9ccd0', 13], ['#8d9298', 15], ['#4b4f55', 14], ['#15171a', 16], ['#23365c', 7], ['#3c6fa8', 3], ['#a3171c', 4], ['#5b1a20', 1], ['#b9ac93', 2], ['#2f4a3a', 1]], sum = PAINTS.reduce((a, p) => a + p[1], 0);
-  const paintColor = (r) => { let q = r * sum; for (const [h, w] of PAINTS) { q -= w; if (q < 0) return new THREE.Color(h); } return new THREE.Color('#ffffff'); };
+  let cars_ = 0; const own = (c) => { const q = ++cars_ * 0.618034 % 1; c.r += q * 0.006; c.g += (q * 7 % 1) * 0.006; c.b += (q * 13 % 1) * 0.006; return c; };       // no two cars have exactly the same color: that is how every car gets its own number plate
+  const paintColor = (r) => { let q = r * sum; for (const [h, w] of PAINTS) { q -= w; if (q < 0) return own(new THREE.Color(h)); } return own(new THREE.Color('#ffffff')); };
   const cars = {}; for (const [id, c] of Object.entries(CARS)) cars[id] = { ...c, H: Math.max(...c.top.map((t) => t[1])), shapes: [0, 1, 2].map((l) => carShape(c, l)), paint: carPaint(c) };
 
   // ---------- people ----------
@@ -137,8 +141,11 @@ SD.StreetModels = function () {
   });
   thing('signal', (b) => {       // a French traffic light: a big one on top, and a small one for the first car
     b.tube([[0, 0, 0, 0.09], [0, 0.5, 0, 0.08], [0, 0.52, 0, 0.055], [0, 3.2, 0, 0.05]], 8, GREY); b.box(-0.17, 0.17, 2.35, 3.3, 0.05, 0.27, lin('#17191b')); b.box(-0.09, 0.09, 1.35, 1.8, 0.05, 0.16, lin('#17191b'));
-    [['#4a0c0a', 3.08], ['#5a3a08', 2.82], ['#3dff9a', 2.56]].forEach(([h, y], i) => { const k = lin(h); if (i === 2) k[1] *= 1.6; const m = b.point(0, y, 0.285, 0, 0, 1, k), r = []; for (let q = 0; q <= 10; q++) r.push(b.point(Math.sin(q / 10 * 6.283) * 0.1, y + Math.cos(q / 10 * 6.283) * 0.1, 0.285, 0, 0, 1, k)); for (let q = 0; q < 10; q++) b.tri(m, r[q + 1], r[q]); b.tube([[0, y + 0.1, 0.34, 0.13, 0.08], [0, y + 0.115, 0.32, 0.13, 0.08]], 8, lin('#17191b')); });
+    [['#2c0807', 3.08], ['#2e1e06', 2.82], ['#07281a', 2.56]].forEach(([h, y], i) => { const k = lin(h); const m = b.point(0, y, 0.285, 0, 0, 1, k), r = []; for (let q = 0; q <= 10; q++) r.push(b.point(Math.sin(q / 10 * 6.283) * 0.1, y + Math.cos(q / 10 * 6.283) * 0.1, 0.285, 0, 0, 1, k)); for (let q = 0; q < 10; q++) b.tri(m, r[q + 1], r[q]); b.tube([[0, y + 0.1, 0.34, 0.13, 0.08], [0, y + 0.115, 0.32, 0.13, 0.08]], 8, lin('#17191b')); });
   });
+  // the light for people: red man on top, green man below, and a button. And a short post without car lights
+  thing('man', (b) => { b.box(-0.17, 0.17, 2.06, 2.72, 0.05, 0.21, lin('#17191b')); b.box(-0.2, 0.2, 2.72, 2.75, 0.05, 0.3, lin('#17191b')); b.box(-0.16, 0.16, 2.375, 2.4, 0.2, 0.24, lin('#17191b')); b.box(-0.075, 0.075, 0.98, 1.24, 0.05, 0.13, lin('#e0b21c')); b.tube([[0, 1.1, 0.125, 0.03], [0, 1.101, 0.15, 0.03]], 8, lin('#c8d0d4'), 2); });
+  thing('pole', (b) => { b.tube([[0, 0, 0, 0.085], [0, 0.5, 0, 0.075], [0, 0.52, 0, 0.055], [0, 2.85, 0, 0.05], [0, 2.9, 0, 0.01]], 8, GREY); });
   thing('chimney', (b) => {      // orange pots on a brick wall: the roofs of Paris are full of them
     b.box(-0.28, 0.28, -0.6, 1.5, -1.5, 1.5, lin('#a08a72')); b.box(-0.34, 0.34, 1.5, 1.62, -1.56, 1.56, lin('#c2b8a6')); const pot = lin('#a9552f'); for (let i = 0; i < 6; i++) { const z = -1.2 + i * 0.48, h = 2.12 + (i * 7 % 3) * 0.12; b.tube([[0, 1.62, z, 0.15], [0, h - 0.1, z, 0.12], [0, h - 0.08, z, 0.15], [0, h, z, 0.145]], 7, pot, 2); }
   }, (b) => { b.box(-0.28, 0.28, -0.6, 1.6, -1.5, 1.5, lin('#a08a72')); b.box(-0.13, 0.13, 1.6, 2.15, -1.3, 1.3, lin('#a9552f')); });
@@ -150,7 +157,8 @@ SD.StreetModels = function () {
   thing('chimneyD', (b) => { stack(b, 0.3, 2.4, 1.15, lin('#b7a68b'), lin('#8f8a80')); for (let i = 0; i < 11; i++) pot(b, i % 2 ? 0.1 : -0.1, 1.27, -2.1 + i * 0.42, 0.38 + (i * 5 % 4) * 0.13, 0.12, i % 4 === 2 ? DARK : i % 3 ? POT : lin('#c07a4c'), 6); }, (b) => { b.box(-0.3, 0.3, -0.6, 1.25, -2.4, 2.4, lin('#b7a68b')); b.box(-0.16, 0.16, 1.25, 1.8, -2.2, 2.2, POT); });      // low and very long
   thing('chimneyE', (b) => { stack(b, 0.42, 0.95, 1.5, ZINC, lin('#7d868b')); for (const [x, z, h] of [[-0.15, -0.55, 0.9], [0.15, 0, 1.3], [-0.1, 0.55, 0.8]]) { b.tube([[x, 1.62, z, 0.11], [x, 1.62 + h, z, 0.11]], 8, lin('#b6bdc0')); b.tube([[x, 1.68 + h, z, 0.2], [x, 1.84 + h, z, 0.03]], 8, lin('#8b9498'), 2); } }, (b) => { b.box(-0.42, 0.42, -0.6, 1.6, -0.95, 0.95, ZINC); b.box(-0.12, 0.12, 1.6, 2.7, -0.6, 0.6, lin('#a6adb0')); });      // metal pipes with little hats
   thing('chimneyF', (b) => { stack(b, 0.3, 1.1, 1.75, BRICK, lin('#c2b8a6')); for (const z of [-0.95, -0.32, 0.32, 0.95]) b.box(-0.22, 0.22, 1.87, 2.2, z - 0.07, z + 0.07, BRICK); b.box(-0.42, 0.42, 2.2, 2.28, -1.2, 1.2, ZINC); }, (b) => { b.box(-0.3, 0.3, -0.6, 2.2, -1.1, 1.1, BRICK); b.box(-0.42, 0.42, 2.2, 2.28, -1.2, 1.2, ZINC); });      // brick with a little roof
-  thing('party', (b) => { b.box(-0.17, 0.17, -0.5, 0.62, 0, 1, lin('#b5a68c')); b.box(-0.23, 0.23, 0.62, 0.72, 0, 1, lin('#8c8779')); });      // the wall between two houses. It gets longer with the house
+  thing('party', (b) => { b.box(-0.2, 0.2, -0.5, 0.66, 0, 1, lin('#b09a7c')); b.box(-0.29, 0.29, 0.66, 0.78, 0, 1, lin('#77604e')); });
+  thing('skylight', (b) => { b.box(-0.6, 0.6, -0.1, 0.16, -0.9, 0.9, lin('#6f777c')); b.box(-0.5, 0.5, 0.16, 0.18, -0.8, 0.8, lin('#1d2a36')); });      // a window in the roof      // the wall between two houses. It gets longer with the house
   const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#ffffff' });
   {   // the metro sign has words on it
     const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1d3b2c'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#c8281e'; g.fillRect(8, 14, 240, 76); g.fillStyle = '#fff'; g.font = 'bold 58px sans-serif'; g.textAlign = 'center'; g.fillText('METRO', 128, 73, 226); g.fillStyle = '#f4ead0'; g.fillRect(0, 118, 128, 10);
@@ -181,5 +189,5 @@ SD.StreetModels = function () {
     const wall = lin('#e6dfcd'), glass = lin('#26363f'); b.box(-2.5, 2.5, 1.5, 2.7, -8, 12, wall); b.box(-2.6, 2.6, 2.7, 2.8, -8.2, 12.2, lin('#5b7a5c')); for (let z = -6.8; z < 11.5; z += 2.1) for (const s of [-1, 1]) b.box(s * 2.5 - 0.03, s * 2.5 + 0.03, 1.85, 2.4, z, z + 1.1, glass);
     b.box(-1.9, 1.9, 1.5, 4.0, -15.5, -11, wall); b.box(-1.95, 1.95, 2.8, 3.6, -15.3, -10.95, glass); b.box(-2.2, 2.2, 4.0, 4.12, -15.9, -10.6, lin('#7a2f22')); for (let i = 0; i < 9; i++) { const x = (i % 3 - 1) * 1.6, z = -4 + i * 1.7; b.box(x - 0.3, x + 0.3, 2.8, 3.1, z - 0.3, z + 0.3, lin('#8a4a2c')); b.tube([[x, 3.1, z, 0.34], [x, 3.45, z, 0.42], [x, 3.75, z, 0.2]], 6, lin('#4d7337')); }
   });
-  return { cars, paintColor, props, propMat };
+  return { cars, paintColor, own, props, propMat };
 };

@@ -4,7 +4,7 @@
 //  The streets are the real ones (js/street-map.js), so the cars even follow the real one-way streets.
 //  Only the streets close to you exist: everything is built and thrown away while you fly.
 // ============================================================
-SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) {
+SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching, ready }) {
   const DATA = SD.STREET_MAP, HD = SD.HD, SHAPES = SD.StreetModels(), UNIT = DATA.unit, TILE = DATA.tile, PADS = [[0, 330, 37], [0, 12, 27]];
   let near_ = 1, seed = 11; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647, hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -109,7 +109,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
   }
   function build(t) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = tiles.get((t.i + i) * 1000 + t.j + j); if (q) zebrasOf(q); }
-    const walk = strips(), road = strips(), over = strips(), L = t.lists = { lamp: list(), bench: list(), signal: list(), metro: list() }; for (const id of PARKED) L[id] = list();
+    const walk = strips(), road = strips(), over = strips(), L = t.lists = { lamp: list(), bench: list(), signal: list(), metro: list(), pole: list(), man: list() }; for (const id of PARKED) L[id] = list();
     for (const f of FLOORS) { if (Math.floor(f[0] / TILE) !== t.i || Math.floor(f[1] / TILE) !== t.j) continue; if (f.length < 4) walk.disc(f[0], f[1], f[2], 0, f[2], 22, 60); else walk.strip({ n: 2, p: [f[0], f[1], 0, f[2], f[3], 100], W: f[4] * 2, L: 100 }, f[4], 0, 22, 0); }
     t.roads.sort((a, b) => b.kind - a.kind);          // big streets are painted last, on top of the small ones
     for (const r of t.roads) {
@@ -122,16 +122,20 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
         s += c.L / 2 + 0.5 + hash(s, 5) * 0.9;
       }
     }
+    const near6 = [], free = (x, z, m = 0.12) => !onPad(x, z) && !onStreet(near6, x, z, m) && map.deckAt(x, z) >= 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = tiles.get((t.i + i) * 1000 + t.j + j); if (q) for (const r of q.roads) if (r.kind < 6 && !r.deck) near6.push(r); }
     for (let q = t.at; q < t.at + t.n; q++) {
-      const x = t.i * TILE + things[q * 3] / 65535 * TILE, z = t.j * TILE + things[q * 3 + 1] / 65535 * TILE, e = things[q * 3 + 2], a = (e >> 8) / 256 * Math.PI * 2, k = (e >> 5) & 7;
-      if (k === 4 || onPad(x, z)) continue; const high = map.deckAt(x, z); if (high < 0) continue; if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, high, z, k === 0 ? a + Math.PI / 2 : k === 2 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
+      let x = t.i * TILE + things[q * 3] / 65535 * TILE, z = t.j * TILE + things[q * 3 + 1] / 65535 * TILE; const e = things[q * 3 + 2], a = (e >> 8) / 256 * Math.PI * 2, k = (e >> 5) & 7;
+      if (k === 4 || k === 2 || onPad(x, z)) continue; const high = map.deckAt(x, z); if (high < 0) continue;
+      if (high === 0 && !free(x, z)) { let ok = false; for (let m = 0.5; m < 5 && !ok; m += 0.5) for (let g = 0; g < 8 && !ok; g++) { const X = x + Math.sin(g * 0.785) * m, Z = z + Math.cos(g * 0.785) * m; if (free(X, Z, 0.3)) { x = X; z = Z; ok = true; } } if (!ok) continue; }       // nothing stands on the road: move it to the sidewalk
+      if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, high, z, k === 0 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
     }
+    t.posts = traffic.lights.posts(t, free); for (const q of t.posts) { traffic.addSolid(q.x, q.z, 0.2); push(q.car ? L.signal : L.pole, q.x, 0, q.z, q.turn); if (q.man) push(L.man, q.x, 0, q.z, q.to); }
     for (const e of t.zebras) road.zebra(e.x, e.z, e.a, e.W);
     t.trees = treesOf(t.i, t.j); for (let q = 0; q < t.trees.length; q += 2) traffic.addSolid(t.trees[q], t.trees[q + 1], 0.45);
     for (const l of Object.values(L)) { l.m = new Float32Array(l.m); l.c = new Float32Array(l.c); }
     t.built = [walk.mesh(flatRoad, HD.under(-18)), road.mesh(flatRoad, HD.under(-17)), over.mesh(deckRoad, 1)].filter(Boolean);
   }
-  function drop(t) { for (let q = t.at; q < t.at + t.n; q++) traffic.dropSolid(t.i * TILE + things[q * 3] / 65535 * TILE, t.j * TILE + things[q * 3 + 1] / 65535 * TILE); for (let q = 0; q < t.trees.length; q += 2) traffic.dropSolid(t.trees[q], t.trees[q + 1]); for (const m of t.built) { map.group.remove(m); m.geometry.dispose(); } t.built = null; t.lists = null; }
+  function drop(t) { for (let q = t.at; q < t.at + t.n; q++) traffic.dropSolid(t.i * TILE + things[q * 3] / 65535 * TILE, t.j * TILE + things[q * 3 + 1] / 65535 * TILE); for (let q = 0; q < t.trees.length; q += 2) traffic.dropSolid(t.trees[q], t.trees[q + 1]); for (const q of t.posts || []) traffic.dropSolid(q.x, q.z); t.posts = null; for (const m of t.built) { map.group.remove(m); m.geometry.dispose(); } t.built = null; t.lists = null; }
 
   // ---------- crowds: thousands of the same thing. The close ones get a detailed shape, the far ones a simple shape ----------
   const herds = [], TOUCH = matchMedia('(pointer: coarse)').matches ? 0.65 : 1;          // phones draw them less far
@@ -154,18 +158,19 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
     lv.forEach((v, q) => { v.m.count = count[q]; v.m.visible = count[q] > 0; if (!count[q]) return; const a = v.m.instanceMatrix; a.updateRange.count = count[q] * 16; a.needsUpdate = true; if (v.m.instanceColor) { v.m.instanceColor.updateRange.count = count[q] * 3; v.m.instanceColor.needsUpdate = true; } });
   }
   for (const id of PARKED) { const c = SHAPES.cars[id]; herd(id, c.shapes, c.paint, [55, 150, 460], [260, 900, 3200], true, 2); }
-  const PR = SHAPES.props; herd('lamp', PR.lamp, SHAPES.propMat, [110, 520], [500, 2600], false, 1); herd('bench', PR.bench, SHAPES.propMat, [150], [700], false, 1); herd('signal', PR.signal, SHAPES.propMat, [190], [500], false, 1); herd('metro', PR.metro, PR.metroMat, [420], [40], false, 1);
-  const POTS = ['chimney', 'chimneyB', 'chimneyC', 'chimneyD', 'chimneyE', 'chimneyF'], roofs = new Set([...POTS.map((id) => herd(id, PR[id], SHAPES.propMat, [140, 640], [260, 1900], true, 1)), herd('party', PR.party, SHAPES.propMat, [640], [7000], true, 0)]);
+  const PR = SHAPES.props; herd('lamp', PR.lamp, SHAPES.propMat, [110, 520], [500, 2600], false, 1); herd('bench', PR.bench, SHAPES.propMat, [150], [700], false, 1); herd('signal', PR.signal, SHAPES.propMat, [190], [500], false, 1); herd('pole', PR.pole, SHAPES.propMat, [120], [400], false, 1); herd('man', PR.man, SHAPES.propMat, [120], [600], false, 1); herd('metro', PR.metro, PR.metroMat, [420], [40], false, 1);
+  const POTS = ['chimney', 'chimneyB', 'chimneyC', 'chimneyD', 'chimneyE', 'chimneyF'], roofs = new Set([...POTS.map((id) => herd(id, PR[id], SHAPES.propMat, [140, 640], [260, 1900], true, 1)), herd('party', PR.party, SHAPES.propMat, [640], [7000], true, 0), herd('skylight', PR.skylight, SHAPES.propMat, [260], [2500], true, 0)]);
 
   // On the roofs: where two houses meet stands a low wall, and the chimneys stand on those walls. So you can see which chimneys belong to which house.
   const inRings = (rings, x, z) => { let yes = false; for (const g of rings) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > z) !== (g[j + 1] > z) && x < (g[j] - g[i]) * (z - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) yes = !yes; return yes; };
   function chimneys(t) {
-    const out = {}; for (const id of [...POTS, 'party']) out[id] = list();
+    const out = {}; for (const id of [...POTS, 'party', 'skylight']) out[id] = list();
     wallsOf(t, (r, h) => {
       if (h < 11.5 || h > 47) return; const mine = [];
       const wall = (x, z, dx, dz, room) => {          // from the front of the house (x, z) to the back (dx, dz = which way)
         let l = 0; const s = 0.5; while (l < room && inRings(r, x + dx * (l + s), z + dz * (l + s))) l += s; if (l < 3.5) return; const mx = x + dx * l / 2, mz = z + dz * l / 2; for (const m of mine) if (Math.hypot(m[0] - mx, m[1] - mz) < 6.5) return; mine.push([mx, mz]);
         const turn = Math.atan2(dx, dz), g = 0.82 + hash(mx, mz) * 0.3, p = out.party, a = Math.sin(turn), b = Math.cos(turn); p.m.push(b, 0, -a, 0, 0, 0.8 + hash(mz, mx) * 0.7, 0, 0, a * l, 0, b * l, 0, x, h, z, 1); p.c.push(g, g, g * 0.98); p.n++;
+        for (const e of [-1, 1]) { const u = hash(mx + e, mz) * 0.7 + 0.15, w = (2.4 + hash(mz, mx + e) * 2.6) * e, X = x + dx * l * u - dz * w, Z = z + dz * l * u + dx * w; if (hash(mz + e * 3, mx) < 0.75 && inRings(r, X + dz * 1.2, Z - dx * 1.2) && inRings(r, X - dz * 1.2, Z + dx * 1.2)) { push(out.skylight, X, h, Z, turn, 0.8 + u * 0.5); out.skylight.c.push(1, 1, 1); } }      // roof windows
         const many = l > 9 ? 2 : 1, kind = Math.floor(hash(mx * 0.7, mz) * 6); for (let i = 0; i < many; i++) {
           const k = hash(mx + i * 3.1, mz), o = POTS[(kind + (k > 0.75 ? 1 + i : 0)) % 6], L = out[o], at = many > 1 ? l * (i ? 0.70 + k * 0.08 : 0.20 + k * 0.10) : l * (0.4 + k * 0.2), long = 0.72 + hash(mz + i, mx) * 0.6, high = 0.8 + hash(mx, mz + i * 7) * 0.55, wide = 0.9 + k * 0.35;
           const q = 0.72 + hash(mx + 1, k) * 0.5, warm = (hash(k, mx) - 0.5) * 0.22; L.m.push(b * wide, 0, -a * wide, 0, 0, high, 0, 0, a * long, 0, b * long, 0, x + dx * at, h, z + dz * at, 1); L.c.push(q * (1 + warm), q, q * (1 - warm)); L.n++; }
@@ -173,7 +178,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
       for (const g of r) for (let q = 0; q < g.length; q += 2) {
         const ax = g[q], az = g[q + 1], bx = g[(q + 2) % g.length], bz = g[(q + 3) % g.length], len = Math.hypot(bx - ax, bz - az); if (len < 4) continue; const dx = (bx - ax) / len, dz = (bz - az) / len, N = SD.Facade.lots(len);
         // (the inside of the house is on the left of the wall)
-        for (let i = 1; i < N; i++) wall(bx - dx * len * i / N, bz - dz * len * i / N, -dz, dx, 15);
+        for (let i = 1; i < N; i++) wall(bx - dx * len * i / N, bz - dz * len * i / N, -dz, dx, 20);
         // another house stands against this wall: that is a border too
         if (len > 6) { const x = (ax + bx) / 2, z = (az + bz) / 2, o = touching(x + dz * 0.9, h, z - dx * 0.9); if (o) wall(ax - dz * 0.2, az + dx * 0.2, dx, dz, Math.min(len, 18)); }
       }
@@ -182,7 +187,8 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
   }
 
   // ---------- cars that drive and people that walk: js/traffic.js ----------
-  const traffic = SD.buildTraffic({ map, roads, tiles, corners, along, TILE, SHAPES, PADS, R }), { lanes } = traffic;
+  const signals = []; for (const t of tiles.values()) for (let q = t.at; q < t.at + t.n; q++) if (((things[q * 3 + 2] >> 5) & 7) === 2) signals.push(t.i * TILE + things[q * 3] / 65535 * TILE, t.j * TILE + things[q * 3 + 1] / 65535 * TILE);      // where are traffic lights in the real Paris?
+  const traffic = SD.buildTraffic({ map, roads, tiles, corners, along, TILE, SHAPES, PADS, R, signals, ready }), { lanes } = traffic;
 
   // ---------- every frame ----------
   const half = TILE / 2; for (const t of tiles.values()) t.half = half;
@@ -208,7 +214,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf, touching }) 
   function bump(p) {
     let out = null; const car = (x, z, turn, w, l) => { const dx = p.x - x, dz = p.z - z, s = Math.sin(turn), c = Math.cos(turn), a = dx * c - dz * s, b = dx * s + dz * c, oa = w + 0.5 - Math.abs(a), ob_ = l + 0.5 - Math.abs(b); if (oa <= 0 || ob_ <= 0) return; if (oa < ob_) { const q = Math.sign(a) || 1; out = { x: c * q, z: -s * q, push: oa }; } else { const q = Math.sign(b) || 1; out = { x: s * q, z: c * q, push: ob_ }; } return out; };
     if (p.y < 1.55) {
-      const t = tiles.get(Math.floor(p.x / TILE) * 1000 + Math.floor(p.z / TILE)); if (t && t.lists) for (const id of [...PARKED, 'lamp', 'signal', 'metro', 'bench']) { const l = t.lists[id], m = l.m, c = SHAPES.cars[id]; for (let i = 0; i < l.n && !out; i++) { const x = m[i * 16 + 12], z = m[i * 16 + 14], dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz > 14) continue; if (c) car(x, z, Math.atan2(m[i * 16 + 8], m[i * 16 + 10]), c.W / 2, c.L / 2); else { const q = Math.hypot(dx, dz) || 1; if (q < 0.6) out = { x: dx / q, z: dz / q, push: 0.6 - q }; } } }
+      const t = tiles.get(Math.floor(p.x / TILE) * 1000 + Math.floor(p.z / TILE)); if (t && t.lists) for (const id of [...PARKED, 'lamp', 'signal', 'pole', 'metro', 'bench']) { const l = t.lists[id], m = l.m, c = SHAPES.cars[id]; for (let i = 0; i < l.n && !out; i++) { const x = m[i * 16 + 12], z = m[i * 16 + 14], dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz > 14) continue; if (c) car(x, z, Math.atan2(m[i * 16 + 8], m[i * 16 + 10]), c.W / 2, c.L / 2); else { const q = Math.hypot(dx, dz) || 1; if (q < 0.6) out = { x: dx / q, z: dz / q, push: 0.6 - q }; } } }
       if (!out && t && t.trees) for (let i = 0; i < t.trees.length; i += 2) { const dx = p.x - t.trees[i], dz = p.z - t.trees[i + 1], q = Math.hypot(dx, dz) || 1; if (q < 0.75) { out = { x: dx / q, z: dz / q, push: 0.75 - q }; break; } }
     }
     return out || traffic.bump(p, car);

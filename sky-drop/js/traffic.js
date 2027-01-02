@@ -6,7 +6,7 @@
 //   - it stops for people on a zebra crossing, and for you!
 //  People stay on the sidewalk, keep right, walk around lamps and trees, and only cross the street on a zebra.
 // ============================================================
-SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, PADS, R }) {
+SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, PADS, R, signals, ready }) {
   const PHONE = matchMedia('(pointer: coarse)').matches, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), cellOf = (x, z, n) => (Math.floor(x / n) + 40000) * 80000 + Math.floor(z / n) + 40000;
   const SPEED = [17, 11.5, 10.5, 9.5, 7.5, 4.5, 3], LIKELY = [0.8, 1, 0.8, 0.6, 0.28, 0.05], BRAKE = 3.2;
 
@@ -42,16 +42,18 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   const nodes = new Map();
   function node(k) {
     let n = nodes.get(k); if (n) return n; const l = corners.get(k).filter((r) => r.cars), wide = (r) => r.W / 2; nodes.set(k, n = { roads: l, wide, jam: null, all: corners.get(k) }); if (l.length < 3) return n;
-    const jam = { inside: [], wait: [] }, todo = [k]; let count = 0; n.jam = jam;
-    while (todo.length && count++ < 10) { const a = todo.pop(); for (const r of corners.get(a)) { if (!r.cars || r.L > 13) continue; const b = r.a === a ? r.b : r.a; if (nodes.has(b) && nodes.get(b).jam) continue; const m = corners.get(b).filter((q) => q.cars); if (m.length < 3) continue; nodes.set(b, { roads: m, wide, jam, all: corners.get(b) }); todo.push(b); } }
+    const jam = { inside: [], wait: [], ks: [k] }, todo = [k]; let count = 0; n.jam = jam;
+    while (todo.length && count++ < 10) { const a = todo.pop(); for (const r of corners.get(a)) { if (!r.cars || r.L > 13) continue; const b = r.a === a ? r.b : r.a; if (nodes.has(b) && nodes.get(b).jam) continue; const m = corners.get(b).filter((q) => q.cars); if (m.length < 3) continue; nodes.set(b, { roads: m, wide, jam, all: corners.get(b) }); jam.ks.push(b); todo.push(b); } }
     return n;
   }
   // how many meters before the crossroads does the turn start?
   const cut = (k, r) => { const n = node(k); let w = 0; for (const q of n.roads) if (q !== r) w = Math.max(w, q.W / 2); return Math.min(r.L * 0.42, n.roads.length < 3 ? 3 : clamp(w + 2, 4, 14)); };
 
+  const lights = SD.buildLights({ map, tiles, corners, along, TILE, signals, node, cut });      // the traffic lights: js/lights.js
+
   // ---------- the path of a car ----------
   const TYPES = ['hatch', 'suv', 'sedan', 'van', 'taxi', 'bus'], CARS = [], MOST = PHONE ? 110 : 210;
-  for (let i = 0; i < MOST; i++) { const q = R(), type = q < 0.36 ? 'hatch' : q < 0.56 ? 'suv' : q < 0.68 ? 'sedan' : q < 0.8 ? 'van' : q < 0.95 ? 'taxi' : 'bus'; CARS.push({ id: i, type, L: SHAPES.cars[type].L, W: SHAPES.cars[type].W, live: false, x: 0, y: 0, z: 0, turn: 0, v: 0, wait: 0, keen: 0.85 + R() * 0.3, color: type === 'taxi' ? new THREE.Color(['#141518', '#50555b', '#dfe0e0'][i % 3]) : SHAPES.paintColor(R()) }); }
+  for (let i = 0; i < MOST; i++) { const q = R(), type = q < 0.36 ? 'hatch' : q < 0.56 ? 'suv' : q < 0.68 ? 'sedan' : q < 0.8 ? 'van' : q < 0.95 ? 'taxi' : 'bus'; CARS.push({ id: i, type, L: SHAPES.cars[type].L, W: SHAPES.cars[type].W, live: false, x: 0, y: 0, z: 0, turn: 0, v: 0, wait: 0, keen: 0.85 + R() * 0.3, color: type === 'taxi' ? SHAPES.own(new THREE.Color(['#141518', '#50555b', '#dfe0e0'][i % 3])) : SHAPES.paintColor(R()) }); }
   const last = (a) => a[a.length - 1];
   function point(c, x, z) { const n = c.px.length; if (n) { const l = Math.hypot(x - c.px[n - 1], z - c.pz[n - 1]); if (l < 0.05) return; c.pd.push(c.pd[n - 1] + l); } else c.pd.push(0); c.px.push(x); c.pz.push(z); }
   // the lane as a line, from s0 to s1 (meters along the street, in the direction of the car)
@@ -154,7 +156,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     g.full = false;
     const mine = (o) => { for (let q = o, i = 0; q && i < 6; i++) { q = q.lead; if (q === c) return true; } return false; };       // is that car waiting behind me? Then it can't go first
     for (const [o, h] of j.inside) if (o !== c && touch(c, g, o, h) && !mine(o)) return false;
-    const k = green(j, now, near);
+    const k = lights.plan(j) ? null : green(j, now, near);       // (real traffic lights? Then the light decides)
     if (k && k.id !== g.key >> 2) for (const o of near) { const h = o.gates.find((e) => !e.ok); if (h && h.jam === j && h.key >> 2 === k.id && !h.full && h.at - o.d - o.L / 2 < 30 && touch(c, g, o, h)) return false; }       // they have green, and I would drive in their way
     if (k && k.id === g.key >> 2 && !k.go) k.go = now;       // the first car of the line goes: now the others have a few seconds to follow
     g.ok = true; j.inside.push([c, g]); const i = j.wait.findIndex((e) => e[0] === c && e[1] === g); if (i >= 0) j.wait.splice(i, 1); return true;
@@ -216,10 +218,10 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       // zebras: stop when somebody walks there, or wants to
       for (const z of c.zebras) { const line = z.at - 2.5; if (z.e.busy > 0 && line > nose - 0.6 && line - nose > c.v * c.v / 11 - 0.6) { stop = Math.min(stop, line); break; } }
       // crossroads: ask, and wait at the line until it's your turn
-      for (let i = 0; i < c.gates.length; i++) { const g = c.gates[i]; if (g.out < c.d - c.L / 2) { leave(c, g); c.gates.splice(i--, 1); continue; } if (g.ok) continue; if (g.at - nose > look + 4) break; if (i && !c.gates[i - 1].ok) break; if (first < g.at + 1 || !ask(c, g, near, clock)) { stop = Math.min(stop, Math.max(nose, g.at)); break; } }
+      for (let i = 0; i < c.gates.length; i++) { const g = c.gates[i]; if (g.out < c.d - c.L / 2) { leave(c, g); c.gates.splice(i--, 1); continue; } const red = nose < g.at + 0.4 && lights.red(g, g.at - nose, c.v); if (g.ok) { if (red && g.at - nose > c.v * c.v / 11) { leave(c, g); g.ok = false; g.time = 0; } else continue; } if (g.at - nose > look + 4) break; if (i && !c.gates[i - 1].ok) break; if (first < g.at + 1 || red || !ask(c, g, near, clock)) { if (red) c.red = clock + 0.3; stop = Math.min(stop, Math.max(nose, g.at)); break; } }
       const room = stop - nose; if (stop < 1e8) want = Math.min(want, room < 0.15 ? 0 : Math.sqrt(2 * BRAKE * room));
       c.v = Math.max(0, c.v + clamp(want - c.v, -8.5 * dt, 2.5 * dt)); let go = c.v * dt; if (stop < 1e8 && go > Math.max(0, room)) { go = Math.max(0, room); c.v = Math.min(c.v, 1); if (room <= 0.01) c.v = 0; }
-      if (c.v < 0.25) c.wait += dt; else c.wait = Math.max(0, c.wait - dt * 2); c.block = c.v < 0.25 ? who : null; c.lead = who; if (!c.placed) { place(c); c.placed = true; } if (go > 0) { const o = roll(c, go, near); if (o) { c.v = 0; c.wait += dt; c.block = c.lead = who = o; } }
+      if (who && clock < (who.red || 0) && c.v < 0.25) c.red = clock + 0.2; if (c.v < 0.25) c.wait = clock < (c.red || 0) ? Math.min(c.wait + dt, 3.5) : c.wait + dt; else c.wait = Math.max(0, c.wait - dt * 2);  c.block = c.v < 0.25 ? who : null; c.lead = who; if (!c.placed) { place(c); c.placed = true; } if (go > 0) { const o = roll(c, go, near); if (o) { c.v = 0; c.wait += dt; c.block = c.lead = who = o; } }
       // we wait for each other in a circle? Then the one with the most room behind it drives back
       if (c.wait > 1.6 && c.block && clock > (c.backT || 0)) { const ring = [c]; let q = c.block; while (q && ring.length < 8 && !ring.includes(q)) { ring.push(q); q = q.block; } if (q === c) { let best = null, most = 0.8; for (const e of ring) { if (e.wreck || e.back > 0) { best = null; break; } const m = roomBehind(e); if (m > most) { most = m; best = e; } } if (best) { best.back = Math.min(most, 5); best.hold = 0; } for (const e of ring) e.backT = clock + 4; } }
       if (c.wait > 9 && who && who.wait > 5 && who.sin * c.sin + who.cos * c.cos < 0.6 && clock > (c.passT || 0) + 3) { c.pass = who.id; c.passT = clock + 4; }       // two cars wait for each other: squeeze past
@@ -238,89 +240,21 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   const loaded = () => folks.filter((k) => k.ready).length > (PHONE ? 7 : 15);        // (nobody walks around before we can see them, or cars would wait for invisible people)
   const someone = (c) => { const l = folks.filter((k) => k.ready); c.kind = l.length > (PHONE ? 7 : 15) ? l[Math.floor(R() * l.length)] : null; c.pick = l.length; };
   for (let i = 0; i < FOLK; i++) PEOPLE.push({ id: i, live: false, near: false, road: null, s: 0, dir: 1, side: 1, speed: 1.1 + R() * 0.45, v: 0, x: 0, z: 0, y: 0, turn: 0, step: R() * 6, still: 0, seed: 1 + i, size: 0.95 + R() * 0.06, zebra: null, go_: false, tick: i });
+  // (waiting for a red light is normal: it doesn't count as being stuck)
   for (let i = 0; i < FANS; i++) { const a = i / FANS * 6.2832 + (R() - 0.5) * 0.03, r = 33.9 + (i % 2) * 1.1 + R() * 0.3; PEOPLE.push({ id: FOLK + i, fan: true, live: true, near: false, x: PADS[0][0] + Math.sin(a) * r, z: PADS[0][1] + Math.cos(a) * r, y: 1.5, turn: a + Math.PI + (R() - 0.5) * 0.5, step: R() * 6, seed: 400 + i, size: 0.95 + R() * 0.06, keen: 0.9 + R() * 0.25 }); }       // your fans on the edge of the first target!
-  const inset = (r, start) => { const k = start ? 'inA' : 'inB'; if (r[k] === undefined) { let w = 0; for (const q of corners.get(start ? r.a : r.b)) if (q !== r && q.kind < 6) w = Math.max(w, q.W / 2 + 1.5); r[k] = w; } return r[k]; };       // where does the sidewalk end, because another road is there?
-  const walkable = (r) => r.kind > 0 && (r.kind < 6 ? r.L > 11 : r.L - inset(r, true) - inset(r, false) > 2), beside = (r, side) => (r.kind < 6 ? r.W / 2 + (side > 0 ? 1.5 : 0.9) : r.kind === 6 ? (side > 0 ? Math.min(1.3, r.W * 0.3) : 0.45) : 0.35);
-  // is there a sidewalk on this side? (1 = right, seen from the start of the street). Not if another road is there
-  function free(r, side) {
-    const k = side > 0 ? 'freeR' : 'freeL'; if (r[k] !== undefined) return r[k]; if (r.kind > 5) return (r[k] = true); const pts = [0.5, 0.2, 0.35, 0.65, 0.8].map((q) => { const o = along(r, r.L * q), w = (r.W / 2 + 1.2) * side; return [o.x - o.dz * w, o.z + o.dx * w]; }), I = Math.floor(pts[0][0] / TILE), J = Math.floor(pts[0][1] / TILE); let bad = 0;
-    for (const [x, z] of pts) { let hit = false; for (let i = I - 1; i <= I + 1 && !hit; i++) for (let j = J - 1; j <= J + 1 && !hit; j++) { const t = tiles.get(i * 1000 + j); if (t) for (const q of t.roads) { if (q === r || q.kind > 5 || x < q.x0 - q.W / 2 || x > q.x1 + q.W / 2 || z < q.z0 - q.W / 2 || z > q.z1 + q.W / 2) continue; const p = q.p; for (let n = 3; n < q.n * 3 && !hit; n += 3) { const ux = p[n] - p[n - 3], uz = p[n + 1] - p[n - 2], l2 = ux * ux + uz * uz || 1, e = clamp(((x - p[n - 3]) * ux + (z - p[n - 2]) * uz) / l2, 0, 1); if (Math.hypot(x - p[n - 3] - ux * e, z - p[n - 2] - uz * e) < q.W / 2 + 0.2) hit = true; } if (hit) break; } } if (hit) bad++; } return (r[k] = bad < 1);
+  // how they walk: js/walkers.js
+  // people on the balconies: they look at the street, and when you fly by, they wave
+  const PERCH = PHONE ? 8 : 26, first_ = PEOPLE.length; let perched = 0, perchT = 0; for (let i = 0; i < PERCH; i++) PEOPLE.push({ id: 900 + i, fan: true, perch: true, live: false, near: false, x: 0, y: 0, z: 0, turn: 0, step: R() * 6, seed: 700 + i, size: 0.95 + R() * 0.05, keen: 0.85 + R() * 0.25, wave: 0 });
+  function perch(p, on) {
+    if (clock < perchT) return; perchT = clock + 0.5; perched = 0; const f = map.fronts; for (let i = 0; i < PERCH; i++) { const c = PEOPLE[first_ + i]; if (c.live && (!on || Math.hypot(c.x - p.x, c.z - p.z) > 105)) { c.live = false; c.kind = null; if (c.at) c.at.used = false; c.at = null; }
+      if (!c.live && on && f && R() < 0.35) { const s = f.spotNear(p.x, p.z, 95, R); if (s && !s.used && !(seen(s[0], s[2], 90) && Math.hypot(s[0] - p.x, s[2] - p.z) < 45)) { s.used = true; c.at = s; c.x = s[0]; c.y = s[1]; c.z = s[2]; c.turn = Math.atan2(s[3], s[4]) + (R() - 0.5) * 0.9; c.live = true; } } if (c.live) { perched++; const d = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z); c.hi = d < 32 && p.y > 4; } }
   }
-  // the corner: which street is next to this one, if you stay on the sidewalk? And where is the corner?
-  function corner(c) {
-    const r = c.road, k = c.dir > 0 ? r.b : r.a, e = along(r, c.dir > 0 ? r.L : 0), ix = e.dx * c.dir, iz = e.dz * c.dir, nx = e.x, nz = e.z; let best = null, turn = 9;
-    for (const q of corners.get(k)) for (const d of [1, -1]) { if ((d > 0 ? q.a : q.b) !== k || (q === r && d === -c.dir) || q.kind === 0) continue; const o = along(q, d > 0 ? 0 : q.L), ox = o.dx * d, oz = o.dz * d; let a = Math.atan2(-(ix * oz - iz * ox) * -1, ix * ox + iz * oz) * -c.side; if (a <= -3.1415) a += 6.2832; if (a < turn) { turn = a; best = [q, d, ox, oz]; } }       // the sharpest turn to my own side
-    if (!best || !walkable(best[0]) || !free(best[0], best[1] * c.side)) return null; const [q, d, ox, oz] = best, w1 = beside(r, c.side) * c.side, w2 = beside(q, c.side) * c.side, ax = nx - iz * w1, az = nz + ix * w1, bx = nx - oz * w2, bz = nz + ox * w2, cr = ix * oz - iz * ox; let t1 = 0, t2 = 0, x = (ax + bx) / 2, z = (az + bz) / 2;
-    if (Math.abs(cr) > 0.3) { t1 = ((bx - ax) * oz - (bz - az) * ox) / cr; t2 = ((bx - ax) * iz - (bz - az) * ix) / cr; if (Math.abs(t1) < 16 && Math.abs(t2) < 16) { x = ax + ix * t1; z = az + iz * t1; } else t1 = t2 = 0; } return { road: q, dir: d, x, z, end: r.L + Math.min(0, t1), start: clamp(t2, 0, q.L * 0.9) };
-  }
-  function begin(c, r, dir, s) { c.road = r; c.dir = dir; c.s = s; c.next = null; c.turnAt = null; c.zs = null; for (const e of r.zebras || []) { const q = dir > 0 ? e.s : r.L - e.s; if (q > s + 0.5 && R() < 0.5 && free(r, -c.side * dir) && (c.zs === null || q < c.zs.s)) c.zs = { s: q, e }; } }
-  // look 2 meters ahead: is there a tree, a lamp or a wall on my line? Then choose a line next to it. (shift = how far away from my normal line, + is away from the road)
-  const LINES = [0, 0.45, -0.4, 0.9, -0.75, 1.4, 1.9, -1.1];
-  function look(c) {
-    const r = c.road, low = r.kind < 6 ? 0.42 - (beside(r, c.side) - r.W / 2) : -1.6, things = []; for (const d of [0.5, 1.3, 2.1]) {
-      const o = along(r, clamp(c.dir > 0 ? c.s + d : r.L - c.s - d, 0, r.L)), tx = o.dx * c.dir, tz = o.dz * c.dir, ox = -tz * c.side, oz = tx * c.side, w = beside(r, c.side), x = o.x + ox * w, z = o.z + oz * w, I = Math.floor(x / 2), J = Math.floor(z / 2);
-      for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const l = solid.get((i + 40000) * 80000 + j + 40000); if (l) for (let q = 0; q < l.length; q += 3) { const a = l[q] - x, b = l[q + 1] - z; if (Math.abs(a * tx + b * tz) < 0.75) things.push(a * ox + b * oz, l[q + 2] + 0.36); } }
-      if (d === 1.3) { c.probe = [x, z, ox, oz]; }
-    }
-    const give = clock2 < (c.give || 0) ? 0.45 * c.side : 0, ok = (v) => { if (v < low) return false; for (let q = 0; q < things.length; q += 2) if (Math.abs(things[q] - v) < things[q + 1]) return false; if (!r.deck) { const [x, z, ox, oz] = c.probe; if (inWall(x + ox * v, z + oz * v)) return false; } return true; };
-    if (c.line && !give && (things.length || (c.tick & 31)) && ok(c.line)) return; for (const v of LINES) if (ok(v + give)) { c.line = v + give; return; } c.line = 0;
-  }
-  function spot(c, s) { const r = c.road, o = along(r, clamp(c.dir > 0 ? s : r.L - s, 0, r.L)), w = (beside(r, c.side) + (c.shift || 0)) * c.side; at.x = o.x - o.dz * c.dir * w; at.z = o.z + o.dx * c.dir * w; return at; }
-  const tiny = (r) => r.L - inset(r, true) - inset(r, false) < 12;       // walking up and down a very short path looks silly
-  const inWall = (x, z) => { const q = SD.World.wallAt({ x, y: 0.1, z }); return q && q.push > 0.5 ? q : null; };
-  function spawnWalker(c, p, min, max) {
-    for (let tries = 0; tries < 10; tries++) {
-      const a = R() * 6.2832, q = min + (max - min) * R(), t = tiles.get(Math.floor((p.x + Math.sin(a) * q) / TILE) * 1000 + Math.floor((p.z + Math.cos(a) * q) / TILE)); if (!t || !t.roads.length) continue; const r = t.roads[Math.floor(R() * t.roads.length)]; if (!walkable(r) || tiny(r)) continue;
-      const dir = R() < 0.5 ? 1 : -1; c.side = R() < 0.5 ? 1 : -1; if (!free(r, c.side * dir)) c.side = -c.side; if (!free(r, c.side * dir)) continue; const i0 = inset(r, dir > 0), i1 = inset(r, dir < 0); begin(c, r, dir, i0 + R() * Math.max(0.1, r.L - i0 - i1)); const g = spot(c, c.s), x = g.x, z = g.z, l = Math.hypot(x - p.x, z - p.z); if (l < min || l > max || (min > 20 && seen(x, z, 150)) || (!r.deck && inWall(x, z)) || PEOPLE.some((o) => o.live && Math.abs(o.x - x) < 1.4 && Math.abs(o.z - z) < 1.4)) continue;
-      c.x = x; c.z = z; const o = along(r, c.dir > 0 ? c.s : r.L - c.s); c.turn = Math.atan2(o.dx * c.dir, o.dz * c.dir); c.y = r.up ? map.rise(x, z) : 0; c.zebra = null; c.go_ = false; c.v = c.speed; c.still = 0; c.live = true; return true;
-    }
-    return false;
-  }
-  function gone(c) { c.live = false; c.kind = null; c.down = null; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; } }
-  // is it safe to step on the zebra? Wait until the cars stand still, or are far away
-  function safe(e) { for (const c of CARS) { if (!c.live) continue; const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz); if (d > 45) continue; const f = dx * c.sin + dz * c.cos, side = Math.abs(dx * c.cos - dz * c.sin); if (Math.abs(f) < c.L / 2 + (c.v > 0.2 ? 2.2 : c.wait > 3 ? 0.4 : 1.2) && side < e.W / 2 + 1) return false; if (f > 0 && side < e.W / 2 + 3 && c.v > 1 && f - c.L / 2 - 2 < c.v * 1.1 + c.v * c.v / 7) return false; } return true; }
-  const crowd = new Map(); let clock2 = 0;
+  let lastTalk = -9; const talk = (c, what) => { if (clock < lastTalk + 2.5 || clock < (c.told || -99) + 14) return; lastTalk = c.told = clock; SD.emit('talk', { who: c, what, x: c.x, y: c.y + 1.6, z: c.z }); };
+  const walkers_ = SD.buildWalkers({ map, tiles, corners, along, TILE, R, PEOPLE, CARS, PADS, solid, cellOf, seen, someone, lights, ready, talk }), { gone, spawn, stroll } = walkers_;
   // somebody falls out of the sky, on top of these people
   function hit(x, z, y, size) {
     let n = 0; for (const c of PEOPLE) { if (!c.live || !c.kind || c.down || Math.abs(c.y - y) > 2.6) continue; const dx = c.x - x, dz = c.z - z; if (Math.hypot(dx, dz) > size) continue; n++; c.down = { t: 0, a: Math.hypot(dx, dz) > 0.1 ? Math.atan2(dx, dz) : c.turn + Math.PI }; c.v = 0; if (c.zebra) { if (c.asked) c.zebra.busy--; c.zebra = null; c.go_ = false; c.asked = false; } } return n;
   }
-  function stroll(dt, p, reach, me) {
-    clock2 += dt; crowd.clear(); for (const c of PEOPLE) { c.near = Math.hypot(c.x - p.x, c.z - p.z) < reach; if (c.live && c.near) { const k = cellOf(c.x, c.z, 2); let l = crowd.get(k); if (!l) crowd.set(k, l = []); l.push(c); } }
-    for (const c of PEOPLE) {
-      const far = Math.hypot(c.x - p.x, c.z - p.z); if (c.down) c.down.t += dt; if (c.fan) { if (!c.live) continue; if (!c.kind || (c.pick < 9 && far > 250)) someone(c); if (!c.down) c.step += dt * c.keen; continue; } if (!c.live) { c.kind = null; continue; } if (!c.kind) someone(c); if (far > reach + 30) { gone(c); continue; } if (c.down) { c.v = 0; c.still = 1; continue; }
-      // where do I want to go?
-      const r = c.road; let gx, gz, fast = c.speed, kerb = false;
-      if (c.zebra) {          // on my way to the other side
-        const e = c.zebra; if (e.busy > 0 && clock - e.from > 7) e.rest = clock + 6;         // (many people already crossed: now it's the turn of the cars)
-        const out = c.side * (e.road.W / 2 + 0.55), L = c.side * 0.7, side = c.go_ ? -out : out; gx = e.x - c.zd.z * side + c.zd.x * L; gz = e.z + c.zd.x * side + c.zd.z * L; const l = Math.hypot(gx - c.x, gz - c.z);
-        if (!c.go_) { kerb = l < 0.5; if (!c.asked && clock > (e.rest || 0)) { c.asked = true; if (e.busy++ === 0) e.from = clock; } if (kerb) { fast = 0; c.look -= dt; if (c.look < 0 && c.asked) { c.look = 0.25; if (safe(e)) c.go_ = true; } } } else { fast = Math.max(1.35, c.speed); if (l < 0.5) { e.busy--; c.zebra = null; c.go_ = false; c.side = -c.side; const s = c.dir > 0 ? e.s : r.L - e.s; begin(c, r, c.dir, s); c.zs = null; } }
-      } else {
-        if (c.zs && c.s > c.zs.s - 0.6) { const e = c.zs.e, o = along(r, e.s); c.zs = null; c.zebra = e; c.asked = false; c.go_ = false; c.look = 0.2 + R() * 0.4; c.zd = { x: o.dx * c.dir, z: o.dz * c.dir }; gx = c.x; gz = c.z; fast = 0; }
-        else {
-          if ((c.tick & 3) === 0) look(c); c.shift = (c.shift || 0) + clamp((c.line || 0) - (c.shift || 0), -1.1 * dt, 1.1 * dt);
-          if (!c.next) c.next = corner(c) || { back: true, end: r.L - Math.max(0.5, inset(r, c.dir < 0)) };
-          if (c.turnAt) { gx = c.turnAt.x; gz = c.turnAt.z; if (Math.hypot(gx - c.x, gz - c.z) < 0.7) { const n = c.turnAt; begin(c, n.road, n.dir, n.start); } }
-          else if (c.s >= c.next.end - 0.3) { if (c.next.back) { if (tiny(r) && !seen(c.x, c.z, 70)) { gone(c); continue; } c.side = -c.side; begin(c, r, -c.dir, r.L - c.s); const g = spot(c, c.s + 1); gx = g.x; gz = g.z; } else { c.turnAt = c.next; gx = c.next.x; gz = c.next.z; } }
-          else { const g = spot(c, Math.min(c.s + 1.1, Math.max(c.next.end, 0.1))); gx = g.x; gz = g.z; }
-        }
-      }
-      let dx = gx - c.x, dz = gz - c.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let sx = 0, sz = 0, slow = 1; const fx = Math.sin(c.turn), fz = Math.cos(c.turn), rx = -fz, rz = fx;
-      // other people: walk around them, or a bit slower behind them
-      const through = clock2 < (c.through || 0), I = Math.floor(c.x / 2), J = Math.floor(c.z / 2), dodge = (x, z, size, vx, vz, hard) => {
-        const ax = x - c.x, az = z - c.z, d = Math.hypot(ax, az) || 0.01, f = ax * fx + az * fz, w = ax * rx + az * rz; if (d < size) { const k = (size - d) * hard / d; sx -= ax * k; sz -= az * k; } if (f < 0 || f > 1.9 || Math.abs(w) > size + 0.12 || kerb) return;
-        if (vx * fx + vz * fz > 0.3) slow = Math.min(slow, clamp((f - size) / 0.8, 0, 1) * 0.5 + 0.5 * clamp((vx * fx + vz * fz) / c.speed, 0, 1)); else { if (vx * fx + vz * fz < -0.3) c.give = clock2 + 1.1; const q = (w > 0.02 ? -1 : 1) * (1 - f / 2) * dt * 1.5; sx += rx * q; sz += rz * q; if (f < size + 0.15) slow = Math.min(slow, 0.35); }
-      };
-      for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) { const k = (i + 40000) * 80000 + j + 40000, l2 = crowd.get(k); if (l2) for (const o of l2) if (o !== c && Math.abs(o.y - c.y) < 1) dodge(o.x, o.z, 0.62, o.fan ? 0 : Math.sin(o.turn) * o.v, o.fan ? 0 : Math.cos(o.turn) * o.v, through ? 0.15 : 0.5); const s = solid.get(k); if (s && !through) for (let q = 0; q < s.length; q += 3) dodge(s[q], s[q + 1], s[q + 2] + 0.28, 0, 0, 1); }
-      if (me && Math.abs(me.y - c.y) < 1.5) dodge(me.x, me.z, 0.75, 0, 0, 1);
-      if (!c.road.deck && !c.zebra && (c.tick & 7) === 0) { const w = inWall(c.x, c.z); if (w) { sx += w.x * (w.push - 0.5); sz += w.z * (w.push - 0.5); } }
-      c.v += (fast * slow - c.v) * Math.min(1, dt * 6); const go = Math.min(l, c.v * dt), ox = c.x, oz = c.z; { const q = Math.hypot(sx, sz), m = 1.9 * dt / Math.max(q, 1.9 * dt); c.x += dx * go + sx * m; c.z += dz * go + sz * m; const h = Math.min(1, dt * 5); c.mx = (c.mx || 0) + ((c.x - ox) / dt - (c.mx || 0)) * h; c.mz = (c.mz || 0) + ((c.z - oz) / dt - (c.mz || 0)) * h; }
-      if (!c.zebra && !c.turnAt) { const o = along(r, clamp(c.dir > 0 ? c.s : r.L - c.s, 0, r.L)), f = ((c.x - o.x) * o.dx + (c.z - o.z) * o.dz) * c.dir; c.s += Math.max(l < 0.8 ? c.v * dt : 0, Math.min(f, c.speed * 1.6 * dt)); }      // (my place along the street)
-      c.tick++; const moved = Math.hypot(c.x - ox, c.z - oz); c.stuck = (kerb || moved > 0.3 * dt) ? Math.max(0, (c.stuck || 0) - dt) : (c.stuck || 0) + dt; if (c.stuck > 1.2) { c.stuck = 0; if (clock2 < (c.through || 0) + 3 && !c.zebra) { if (!seen(c.x, c.z, 70)) { gone(c); continue; } c.turnAt = null; c.side = -c.side; begin(c, r, -c.dir, clamp(r.L - c.s, 0, r.L)); c.through = clock2 + 1.6; } else c.through = clock2 + 1.6; }       // (really stuck? Then squeeze past. Still stuck? Turn around)
-      const face = kerb && c.zebra ? Math.atan2(c.zebra.x - c.x, c.zebra.z - c.z) : Math.hypot(c.mx, c.mz) > 0.25 ? Math.atan2(c.mx, c.mz) : c.turn; let q = face - c.turn; q = Math.atan2(Math.sin(q), Math.cos(q)); c.turn += clamp(q * Math.min(1, dt * 6), -4 * dt, 4 * dt);
-      c.still += ((c.v < 0.25 ? 1 : 0) - c.still) * Math.min(1, dt * 7); c.step += Math.min(moved, c.v * dt * 1.5) / ((c.kind ? c.kind.walk.far : 1.4) * c.size); c.idle = (c.idle || c.id) + dt; c.y += ((c.road.up ? map.rise(c.x, c.z) : 0) - c.y) * Math.min(1, dt * 9);
-    }
-  }
-
   // ---------- drawing ----------
   const ROOM = 90, drivers = {};
   for (const id of TYPES) { const c = SHAPES.cars[id]; drivers[id] = [0, 1, 2].map((l) => { const m = new THREE.InstancedMesh(c.shapes[l], c.paint, ROOM * 2); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 6), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; map.group.add(m); return m; }); }
@@ -340,7 +274,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
     for (const k of folks) for (const m of k.meshes) m.count = 0;
     if (p.y < 320) for (const c of PEOPLE) if (c.live && c.near && c.kind) {
       const far = Math.hypot(c.x - p.x, p.y - c.y, c.z - p.z), k = c.kind; let l = far < 17 ? 0 : far < 55 ? 1 : 2; if (k.meshes[l].count >= k.meshes[l].room) l++; const m = k.meshes[l]; if (!m || m.count >= m.room) continue;
-      const i = m.count++, f = (q, t) => q.row + (t - Math.floor(t)) * q.n; if (c.down) putDown(m, i, c); else put(m, i, c.x, c.y, c.z, c.turn, c.size); if (c.fan && !c.down) m.who.setXYZW(i, f(k.idle, c.step / k.idle.secs), f(k.cheer, c.step / k.cheer.secs), cheer, c.seed); else m.who.setXYZW(i, f(k.walk, c.step), f(k.idle, (c.idle || 0) / k.idle.secs), c.down ? 1 : c.still, c.seed);
+      const i = m.count++, f = (q, t) => q.row + (t - Math.floor(t)) * q.n; if (c.down) putDown(m, i, c); else put(m, i, c.x, c.y, c.z, c.turn, c.size); if (c.fan && !c.down) m.who.setXYZW(i, f(k.idle, c.step / k.idle.secs), f(k.cheer, c.step / k.cheer.secs), c.perch ? (c.wave += ((c.hi ? 1 : 0) - c.wave) * 0.05) : cheer, c.seed); else m.who.setXYZW(i, f(k.walk, c.step), f(k.idle, (c.idle || 0) / k.idle.secs), c.down ? 1 : c.still, c.seed);
       if (l > 1 && c.y < 0.06) dot(c.x, c.z, 0.3, 0.75, 1.1, 1.3);
     }
     for (const k of folks) for (const m of k.meshes) { m.visible = m.count > 0; if (m.flat) { m.flat.visible = m.visible; m.flat.count = m.count; } if (m.count) { m.instanceMatrix.updateRange.count = m.count * 16; m.instanceMatrix.needsUpdate = true; m.who.updateRange.count = m.count * 4; m.who.needsUpdate = true; } }
@@ -348,14 +282,14 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   }
 
   // ---------- every frame ----------
-  let first = true;
+  let first = true, fresh = 4;
   function update(dt, p, state, near_) {
     if (SD.cam) { const e = SD.cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; eye.x = e[12]; eye.z = e[14]; eye.fx = -e[8] / l; eye.fz = -e[10] / l; eye.on = l > 0.3 && p.y < 120 && !first; }
     const on = p.y < 1100 * near_ && near_ > 0.5, reach = (near_ < 0.7 ? 380 : 620) + p.y * 0.35, ground = state === 'ground', me = (ground || state === 'splat') && p.y < 4 ? p : null, most = near_ > 0.9 ? MOST : MOST >> 1, walkers = p.y < 260 && near_ > 0.7 && loaded(), wide = 210;
     for (let i = 0, tries = first ? MOST : 2; i < MOST && tries; i++) { const c = CARS[i]; if (on && !c.live && i < most) { spawnCar(c, p, first || p.y > 150 ? 25 : Math.min(200, reach * 0.4), reach); tries--; } else if (c.live && (!on || i >= most)) forget(c); }
-    for (let i = 0, tries = first ? FOLK : 3; i < FOLK && tries; i++) { const c = PEOPLE[i]; if (walkers && !c.live) { spawnWalker(c, p, first ? 6 : p.y > 90 ? 20 : 45, wide); tries--; } else if (c.live && !walkers) gone(c); }
-    if (on || walkers) first = false; let left = Math.min(dt, 0.1);
-    if (on || p.y < 320) for (; left > 0.0001; left -= 0.034) { const h = Math.min(left, 0.034); if (on) drive(h, p, reach, me); if (p.y < 320) stroll(h, p, walkers ? wide : 0, me); }
+    const t0 = performance.now(); for (let i = 0, tries = fresh > 0 ? FOLK : 3; i < FOLK && tries; i++) { const c = PEOPLE[i]; if (walkers && !c.live) { spawn(c, p, fresh > 0 ? 6 : p.y > 90 ? 20 : 45, wide); tries--; if (performance.now() - t0 > (near_ === 9 ? 300 : 2)) break; } else if (c.live && !walkers) gone(c); }       // (never more than 2 milliseconds: or you feel a hiccup)
+    if (walkers) fresh -= dt; if (walkers || perched) perch(p, walkers); if (on || walkers) first = false; lights.update(dt, p, 190 * near_ + 30); let left = Math.min(dt, 0.1);
+    if (on || p.y < 320) for (; left > 0.0001; left -= 0.034) { const h = Math.min(left, 0.034); if (on) drive(h, p, reach, me); if (p.y < 320) stroll(h, p, walkers ? wide : 0, me, clock); }
     const landed = ground && Math.hypot(p.x - party[0], p.z - party[1]) < party[2] + 30; cheer += ((landed ? 1 : 0) - cheer) * Math.min(1, dt * 3); draw(p, on);
   }
   // you can't walk through cars and people
@@ -376,5 +310,5 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
   }
   // things that stand on the sidewalk: [x, z, how big]. People walk around them
   const addSolid = (x, z, size) => { const k = cellOf(x, z, 2); let l = solid.get(k); if (!l) solid.set(k, l = []); l.push(x, z, size); }, dropSolid = (x, z) => solid.delete(cellOf(x, z, 2));
-  return { update, bump, hit, carAt, wreck, heal, fans, lanes, addSolid, dropSolid, cars: CARS, people: PEOPLE, node, restart() { for (const c of CARS) if (c.live) forget(c); for (let i = 0; i < FOLK; i++) if (PEOPLE[i].live) gone(PEOPLE[i]); first = true; } };
+  return { update, bump, hit, carAt, wreck, heal, fans, lanes, addSolid, dropSolid, cars: CARS, people: PEOPLE, node, lights, walkers: walkers_, restart() { for (const c of CARS) if (c.live) forget(c); for (let i = 0; i < FOLK; i++) if (PEOPLE[i].live) gone(PEOPLE[i]); first = true; fresh = 4; } };
 };
