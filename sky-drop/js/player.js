@@ -59,7 +59,7 @@ SD.Player = (function () {
 
   // ---------- changing phase ----------
   function enterPlane(t) {
-    state = 'plane'; water = false; open = 0; dive = 0; turn = 0; topSpeed = 0; dropTime = 0;
+    state = 'plane'; climb = false; water = false; open = 0; dive = 0; turn = 0; topSpeed = 0; dropTime = 0;
     const e = t.exit, back = 260;
     plane.yaw = yaw = e.yaw; plane.turn = 0;
     plane.pos.set(e.x - Math.sin(yaw) * back, e.y, e.z - Math.cos(yaw) * back);
@@ -92,6 +92,7 @@ SD.Player = (function () {
     if (c.vx || c.vz) { const x = pos.x, z = pos.z, k = Math.exp(-3.2 * dt); pos.x += c.vx * dt; pos.z += c.vz * dt; c.vx *= k; c.vz *= k; if (W().bump(pos) || Math.abs(W().floorAt(pos.x, pos.z, pos.y + 0.5).y - c.floor) > 0.6) { pos.x = x; pos.z = z; c.vx = c.vz = 0; } else pos.y = c.floor = W().floorAt(pos.x, pos.z, pos.y + 0.5).y; }
   }
   // ---------- caught by a tree: you crash through the branches, and then you hang there. Alive! ----------
+  let climb = false;             // climbing down from a tree is always safe, also from a very tall one
   const tree = { x: 0, z: 0, hang: 0, ox: 0, oz: 0, chute: false, hit: null };
   function catchMe(t) {
     const dx = pos.x - t.x, dz = pos.z - t.z, l = Math.hypot(dx, dz), out = t.r * (t.out || 1.36); let a = l > 0.3 ? Math.atan2(dx, dz) : yaw + Math.PI;
@@ -103,7 +104,7 @@ SD.Player = (function () {
     const was = timer; timer += dt; const pull = (k, to, f, c) => { vel[k] += ((to - pos[k]) * f - vel[k] * c) * dt; pos[k] += vel[k] * dt; };
     pull('x', tree.x, 46, 11); pull('z', tree.z, 46, 11); pull('y', tree.hang, 80, 11); const low = tree.hit.y + 2.2; if (pos.y < low) { pos.y = low; vel.y = Math.abs(vel.y) * 0.3; }
     if (was < 1.1 && timer >= 1.1) SD.emit('land', { down: 0, water: false, tree: true, chute: tree.chute });
-    if (timer > 1.5 && (inp.main || Math.hypot(inp.x, inp.y) > 0.5)) { state = 'ground'; open = 0; vel.set(tree.ox * 3.4, 2.5, tree.oz * 3.4); yaw = Math.atan2(tree.ox, tree.oz); SD.emit('hop'); }       // climb down
+    if (timer > 1.5 && (inp.main || Math.hypot(inp.x, inp.y) > 0.5)) { state = 'ground'; open = 0; vel.set(tree.ox * 3.4, 2.5, tree.oz * 3.4); yaw = Math.atan2(tree.ox, tree.oz); SD.emit('hop'); climb = true; }       // climb down
   }
   function touchDown() {
     const down = -vel.y, wasChute = state === 'chute';
@@ -207,8 +208,8 @@ SD.Player = (function () {
     const fl = W().floorAt(pos.x, pos.z, Math.max(oldY, pos.y));
     if (state === 'ground') {
       // walking downhill keeps your feet on the ground, but running off a cliff doesn't
-      if (pos.y <= fl.y || (vel.y < 0 && oldY - fl.y < 0.9 && pos.y - fl.y < 0.9)) { pos.y = fl.y; vel.y = 0; water = fl.water; }
-      else if (pos.y - fl.y > 9) startDrop(vel.x, vel.y, vel.z);
+      if (pos.y <= fl.y || (vel.y < 0 && oldY - fl.y < 0.9 && pos.y - fl.y < 0.9)) { pos.y = fl.y; vel.y = 0; water = fl.water; climb = false; }
+      else if (climb) vel.y = Math.max(vel.y, -6.5); else if (pos.y - fl.y > 9) startDrop(vel.x, vel.y, vel.z);
     } else if (pos.y <= fl.y) {
       pos.y = fl.y; water = fl.water;
       if (state === 'drop' ? speed > 24 : (-vel.y > 24)) splat('ground'); else touchDown();

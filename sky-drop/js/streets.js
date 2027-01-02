@@ -118,7 +118,7 @@ SD.buildStreets = function ({ map, detail, bytes, wallsOf, treesOf }) {
     }
     for (let q = t.at; q < t.at + t.n; q++) {
       const x = t.i * TILE + things[q * 3] / 65535 * TILE, z = t.j * TILE + things[q * 3 + 1] / 65535 * TILE, e = things[q * 3 + 2], a = (e >> 8) / 256 * Math.PI * 2, k = (e >> 5) & 7;
-      if (k === 4 || onPad(x, z)) continue; if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, 0, z, k === 0 ? a + Math.PI / 2 : k === 2 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
+      if (k === 4 || onPad(x, z)) continue; const high = map.deckAt(x, z); if (high < 0) continue; if (k < 4) traffic.addSolid(x, z, k === 1 ? 0.75 : k === 3 ? 0.7 : 0.22); push([L.lamp, L.bench, L.signal, L.metro][k], x, high, z, k === 0 ? a + Math.PI / 2 : k === 2 ? a + Math.PI / 2 : a, k === 0 ? 1.1 : 1);
     }
     for (const e of t.zebras) road.zebra(e.x, e.z, e.a, e.W);
     t.trees = treesOf(t.i, t.j); for (let q = 0; q < t.trees.length; q += 2) traffic.addSolid(t.trees[q], t.trees[q + 1], 0.45);

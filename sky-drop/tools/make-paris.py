@@ -149,7 +149,8 @@ def look(i, top):
 solid = []; FINE = 0.25; paint = 0
 def put(p, base, top, y=None, kind=0, tip=0):      # kind: 0 = flat roof, 1 = every corner has its own height, 2 = a point, 3 = a dome
     global tris
-    for q in polygons(np.array([shapely.simplify(p, 0.2 if kind < 2 else 0.35)])):
+    if p.area > 500 and kind == 0: p = shapely.buffer(shapely.buffer(p, 0.9, join_style='mitre'), -0.9, join_style='mitre')      # tiny folds in a big wall: away, or there is no place for windows
+    for q in polygons(np.array([shapely.simplify(p, 0.35 if kind > 1 else 0.2 if p.area < 120 or kind == 1 else 0.5 if p.area < 500 else 0.9)])):
         if q.area < 1.2: continue
         q = orient(shapely.Polygon(q.exterior, [k_ for k_ in q.interiors if shapely.Polygon(k_).area > 6] if kind < 2 else [])); rr = [1 + len(q.interiors)]
         for ring in [q.exterior, *q.interiors]:
@@ -183,7 +184,7 @@ DRAPE = re.compile(r"Palais du Louvre|^Grand Palais|^Petit Palais|^Musée d'Orsa
 drape = [i for i in np.flatnonzero((out(xy) < 1.25) & (np.abs(xy).max(1) < 7900) & ~drop & L1.has(xy, 150) & (area > 260)) if not any(q in names_[i] for q in SELF) and ((DRAPE.search(names_[i]) and area[i] > 500) or (cls_[i] in ('church', 'cathedral', 'chapel', 'synagogue') and area[i] > 380) or (cls_[i] in ('stadium', 'grandstand') and area[i] > 1500))]
 used = 0; own = np.zeros(len(g), bool)
 for k_, ids in groups.items():
-    if any(q in names_[k_] for q in SELF) or (len(ids) < 6 and area[k_] > 380 and L1.has(xy[k_:k_ + 1], 150)[0] and out(xy[k_:k_ + 1])[0] < 1.25 and (DRAPE.search(names_[k_]) or cls_[k_] in ('church', 'cathedral', 'chapel', 'synagogue'))) or not L1.has(xy[k_:k_ + 1], 60)[0] or (out(xy[k_:k_ + 1])[0] > 1.15 and max(prow[i]['height'] or 0 for i in ids) < 70) or np.abs(xy[k_]).max() > 7900 or names_[k_] in ('Opéra Garnier', 'Grand Palais', 'Palais du Louvre', 'Hôtel des Invalides') or wetHouse[k_]: continue
+    if any(q in names_[k_] for q in SELF) or (len(ids) < 6 and area[k_] > 380 and L1.has(xy[k_:k_ + 1], 150)[0] and out(xy[k_:k_ + 1])[0] < 1.25 and (DRAPE.search(names_[k_]) or cls_[k_] in ('church', 'cathedral', 'chapel', 'synagogue'))) or not L1.has(xy[k_:k_ + 1], 60)[0] or (out(xy[k_:k_ + 1])[0] > 1.15 and max(prow[i]['height'] or 0 for i in ids) < 70) or np.abs(xy[k_]).max() > 7900 or names_[k_] in ('Opéra Garnier', 'Grand Palais', 'Palais du Louvre', 'Hôtel des Invalides', 'Hôtel de Ville', 'Hôtel de ville de Paris', 'Hôtel de Ville de Paris') or wetHouse[k_]: continue
     tops = {i: prow[i]['height'] or (ph[i, 2] if ph[i, 2] > 2.5 else None) or (prow[i]['num_floors'] or 0) * 3.2 or h[k_] for i in ids}; low = [i for i in ids if (prow[i]['min_height'] or 0) < 8]
     if not low or shapely.area(shapely.union_all(shapely.make_valid(parts[low]))) < area[k_] * 0.55: continue
     own[k_] = True; used += 1; paint = look(k_, max(tops.values()))

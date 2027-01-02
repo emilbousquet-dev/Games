@@ -227,7 +227,7 @@ SD.buildTraffic = function ({ map, roads, tiles, corners, along, TILE, SHAPES, P
       if (c.wait > 24) { const g = c.gates.find((e) => !e.ok); if (g && g.at - nose < 1) { leave(c, g); g.ok = true; g.jam.inside.push([c, g]); } }       // waited much too long at a crossroads: go! (it still stops for cars and people in front of it)
       // totally stuck for a long time? Start again somewhere else, but only when nobody looks
       if (c.wait > 16 && !(me && Math.hypot(me.x - c.x, me.z - c.z) < 12) && (c.wait > 60 || !seen(c.x, c.z, 260))) { forget(c); continue; }
-      let deck = 0; for (const [a, b, k] of c.decks) if (k && c.d > a - 1 && c.d < b + 1) deck = 1.52; c.y += (deck - c.y) * Math.min(1, dt * 2.4); tidy(c);
+      let deck = 0; for (const [a, b, k] of c.decks) if (k && c.d > a - 2 - c.v * 0.9 && c.d < b + c.L + 1) deck = 1.52; c.y += (deck - c.y) * Math.min(1, dt * 2.4); tidy(c);
     }
   }
 

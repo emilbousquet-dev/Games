@@ -84,6 +84,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
         vec3 pic = photoAt(vSpot.xz); float away = length(cameraPosition - vSpot), close_ = 1.0 - smoothstep(25.0, 150.0, away);
         // Far outside the city the photo is not sharp: make the dark spots lighter
         { float l_ = dot(pic, vec3(0.333)), leafy = smoothstep(0.0, 0.07, (pic.g - max(pic.r, pic.b)) / (l_ + 0.05)), m_ = (1.0 - piece.z) * (1.0 - smoothstep(700.0, 2600.0, away)) * (1.0 - smoothstep(0.12, 0.34, l_)); pic = mix(pic, mix(vec3(0.27, 0.255, 0.225), vec3(0.15, 0.21, 0.075), leafy) * (0.72 + l_ * 1.9), m_ * 0.9); }
+        // Cars, trucks and their shadows left dirty spots in the photo. So when you are close: a spot that is much darker or lighter than the ground around it gets the color of the ground around it
+        if (piece.z > 0.01) { vec2 q_ = (vSpot.xz - piece.xy) / 1000.0; if (max(abs(q_.x - 0.5), abs(q_.y - 0.5)) < 0.5) { vec3 soft = textureLod(pieceMap, q_, 5.0).rgb * 0.45 + textureLod(pieceMap, q_, 6.3).rgb * 0.55; float ls = dot(soft, vec3(0.333)), l_ = dot(pic, vec3(0.333)), odd = smoothstep(0.11, 0.36, abs(l_ - ls) / (ls + 0.04)) * (1.0 - smoothstep(160.0, 700.0, away)) * piece.z; pic = mix(pic, soft * mix(1.0, clamp(l_ / (ls + 0.001), 0.8, 1.2), 0.5), odd * 0.94); } }
         // Shadows in the photo are blue and dark. Our sun makes its own shadows, so these get lighter
         { float l_ = dot(pic, vec3(0.333)), dim = smoothstep(0.10, 0.30, (pic.b - pic.r) / (l_ + 0.02)) * (1.0 - smoothstep(0.10, 0.26, l_)) * piece.z; pic = mix(pic, vec3(1.10, 1.0, 0.86) * (0.11 + l_ * 2.3), dim * 0.85); }
         // The photo was taken from above, so there are treetops and roofs in it where the ground should be. We paint stone or sand there, because the real trees and houses stand on top of it.
@@ -171,7 +173,8 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     pl.mesh(HD.water('#33483a', { depthTest: false, depthWrite: false })).renderOrder = -12;
   }
   // is this spot water? We paint small squares of the map (1 km each) and look at the color
-  const wetTiles = new Map(), WT = 1000, WN = 250;
+  // (a square with the edge of the river in it looks at the real shape, so the edge is exact)
+  const wetTiles = new Map(), WT = 1000, WN = 250, inside = (rings, x, z) => { let yes = false; for (const g of rings) for (let i = 0, j = g.length - 2; i < g.length; j = i, i += 2) if ((g[i + 1] > z) !== (g[j + 1] > z) && x < (g[j] - g[i]) * (z - g[i + 1]) / (g[j + 1] - g[i + 1]) + g[i]) yes = !yes; return yes; };
   function wet(x, z) {
     const i = Math.floor(x / WT), j = Math.floor(z / WT), id = i * 1000 + j; let t = wetTiles.get(id);
     if (t === undefined) {
@@ -179,11 +182,12 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
       if (near.length) {
         const k = document.createElement('canvas'); k.width = k.height = WN; const g = k.getContext('2d', { willReadFrequently: true }), s = WN / WT; g.fillStyle = '#fff';
         for (const w of near) { g.beginPath(); for (const r of w.r) { for (let q = 0; q < r.length; q += 2) g[q ? 'lineTo' : 'moveTo']((r[q] - i * WT) * s, (r[q + 1] - j * WT) * s); g.closePath(); } g.fill('evenodd'); }
-        const px = g.getImageData(0, 0, WN, WN).data; t = new Uint8Array(WN * WN); for (let q = 0; q < t.length; q++) t[q] = px[q * 4 + 3] > 127 ? 1 : 0;
+        const px = g.getImageData(0, 0, WN, WN).data; t = new Uint8Array(WN * WN); for (let q = 0; q < t.length; q++) { const a = px[q * 4 + 3]; t[q] = a > 252 ? 1 : a > 2 ? 2 : 0; }
       }
       wetTiles.set(id, t);
     }
-    return !!t && t[Math.min(WN - 1, Math.floor((z - j * WT) / WT * WN)) * WN + Math.min(WN - 1, Math.floor((x - i * WT) / WT * WN))] === 1;
+    if (!t) return false; const k = t[Math.min(WN - 1, Math.floor((z - j * WT) / WT * WN)) * WN + Math.min(WN - 1, Math.floor((x - i * WT) / WT * WN))];
+    if (k < 2) return k === 1; for (const w of waters) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && inside(w.r, x, z)) return true; return false;
   }
 
   // ---------- the buildings, sorted into neighbourhoods of 1 km ----------
@@ -298,7 +302,10 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   { const p = farTree.attributes.position, n = farTree.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) - 7, p.getZ(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
   const leafMat = new THREE.MeshLambertMaterial({ map: HD.leafTexture(), alphaTest: 0.42, vertexColors: true, side: THREE.DoubleSide }), treeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   // light shines through leaves, and both sides of a leaf get the same light
-  leafMat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
+  // and leaves between the camera and you are see-through, so a tree never hides you
+  const youAt = { value: new THREE.Vector3(0, -1e4, 0) };
+  leafMat.onBeforeCompile = (s) => { s.uniforms.youAt = youAt; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n uniform vec3 youAt;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    { vec3 me = (viewMatrix * vec4(youAt, 1.0)).xyz, at = -vViewPosition; float far2 = dot(me, me); if (far2 < 1600.0) { float t = clamp(dot(at, me) / max(far2, 0.01), 0.0, 1.0), d = length(at - me * t), n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (d < (far2 < 1.5 ? 0.35 : 1.25) + 0.6 * n) discard; } }`); };
   treeMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (instanceMatrix * vec4(position, 1.0)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; ${HD.NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.35 + 0.9 * vnoise(vSpot.xz * 1.3 + vSpot.y);'); };
   const GREENS = ['#a3b578', '#8a9f62', '#b9bf85', '#97aa70', '#7f955f'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
   const gone = new Set(new Uint32Array(bytes(SD.STREET_MAP.noTrees).buffer));      // these trees would stand in the middle of a road
@@ -315,7 +322,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- life in the streets: js/streets.js ----------
   streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf });
-  SD.streets = streets; map.live = (dt, p) => { streets.update(dt, p, SD.Player.state, tiles); growGrass(p); };
+  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).
   const done = { x: 1e9, z: 1e9 };
@@ -400,7 +407,9 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- on the river: the real bridges, and boats ----------
   const stone = rgb('#d8cdb6'), side = rgb('#a3977f'), decks = new Map();
+  const spans = []; map.deckAt = (x, z) => { for (const [x0, x1, z0, z1, r] of spans) { if (x < x0 || x > x1 || z < z0 || z > z1) continue; if (inside(r, x, z)) return 1.5; } return wet(x, z) ? -1 : 0; };      // how high is the ground for a lamp here? (-1 = it would stand in the water)
   each(numbers(DATA.bridges), (r) => {
+    { const e = [1e9, -1e9, 1e9, -1e9, r]; for (let q = 0; q < r[0].length; q += 2) { e[0] = Math.min(e[0], r[0][q]); e[1] = Math.max(e[1], r[0][q]); e[2] = Math.min(e[2], r[0][q + 1]); e[3] = Math.max(e[3], r[0][q + 1]); } spans.push(e); }
     const g = r[0]; let x = 0, z = 0; for (let q = 0; q < g.length; q += 2) { x += g[q]; z += g[q + 1]; } const id = Math.floor(x / g.length * 2 / TILE) * 1000 + Math.floor(z / g.length * 2 / TILE); if (!decks.has(id)) decks.set(id, pile()); const d = decks.get(id);
     d.house(1.5, 5); for (let q = 0; q < g.length; q += 2) d.wall(g[q], g[q + 1], g[(q + 2) % g.length], g[(q + 3) % g.length], 0, 1.5, side, side); d.top(r, 1.5, stone); poly(g, -1, 1.5);
   });
