@@ -30,6 +30,10 @@ SD.JOKES = {
     'That car is now a convertible.', 'You found a parking spot!', 'The driver only wanted to buy bread.', 'Good luck explaining this to the insurance: a person fell out of the sky.', 'Beep beep! Too late.', 'The good news: the seat belt was fine.', 'It was a nice car. It WAS.', 'That is not how you call a taxi.', 'Now it is a low rider.']],
   person: ['Watch out for the people!', [
     'They only asked for a croissant.', 'That was the fastest hello ever.', 'You really fell for somebody.', 'Next time, wave first.', 'Two people, one pancake.', 'They said "watch out!", but in French.']],
+  metro: ['Watch out for the metro bridge!', [
+    'The metro is always on time. You came too early.', 'You need a ticket for this line.', 'Next stop: ouch.', 'Please stand behind the yellow line. Not on top of it.', 'That is one way to catch the metro.']],
+  train: ['Watch out for the train!', [
+    'You missed the train. Oh wait, you did not.', 'The driver did not see you on the timetable.', 'Window seat? No. Window. Just the window.', 'This train goes to Lyon. You do not.', 'Somebody has to fill in a lot of forms now.']],
   bridge: ['Watch out for the bridge!', [
     'Water on both sides, and you hit the hard part.', 'A bridge goes over the water. You should go over the bridge.', 'You will cross that bridge when you... oh, you came to it.', 'The fish under the bridge are laughing.']],
   boat: ['Watch out for the boats!', [

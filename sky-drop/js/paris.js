@@ -143,7 +143,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     const road = (r, w) => { g.lineWidth = w; g.beginPath(); for (let q = 0; q < r.n; q++) g[q ? 'lineTo' : 'moveTo'](r.p[q * 3] - X, r.p[q * 3 + 1] - Z); g.stroke(); };
     g.strokeStyle = '#0f0'; const mask = masks.get(id); if (mask) { g.drawImage(mask, 0, 0, 1000, 1000); g.globalCompositeOperation = 'lighten'; } for (const r of all) if (r.kind < 7) road(r, r.W + 18); g.globalCompositeOperation = 'source-over';
     if (!mask) for (const [l, r] of shapesIn.get(id) || []) { g.fillStyle = l === 'lawn' ? '#f00' : l === 'park' || l === 'wood' ? '#a00' : '#0f0'; g.beginPath(); for (const e of r) { for (let q = 0; q < e.length; q += 2) g[q ? 'lineTo' : 'moveTo'](e[q] - X, e[q + 1] - Z); g.closePath(); } g.fill('evenodd'); }
-    for (const r of all) road(r, r.kind < 6 ? r.W + 5 : r.kind === 6 ? r.W + 1.5 : r.W + 1);
+    for (const r of all) road(r, r.kind < 6 ? r.W + 5 : r.kind === 6 ? r.W + 1.5 : r.W + 1); railway.paint(g, X, Z);
     const tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; const o = { g, tex, parts: new Map() }; greens.set(id, o); return o;
   }
   function dropGreen(i, j) { const o = greens.get(i * 1000 + j); if (o) { o.tex.dispose(); greens.delete(i * 1000 + j); } }
@@ -250,13 +250,16 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   // Everything on a house is 15% bigger than in real life, and no house is lower than two floors.
   // (In a game the camera is behind you, so houses with the real size look too small.)
   const BIG = 1.15, tallOf = (h) => (h < 45 ? Math.max(h, 6.2) * BIG : h + 45 * (BIG - 1)), realOf = (h) => (h < 45 * BIG ? h / BIG : h - 45 * (BIG - 1));
+  let rails = null, onRails = () => false;
   function shapesOf(t, f) {
     for (let q = 0; q < t.list.length; q += 2) {
+      if (t.drop && t.drop.has(q >> 1)) continue;       // here is a station of the metro: js/rails.js
       const [d, unit, close] = sources[t.list[q]], at = t.list[q + 1], h = tallOf(d[at] / 10), [r] = readShape(d, at + 1, unit);
       if (close && PADS.some(([x, z, s]) => { for (let k = 0; k < r[0].length; k += 2) if (Math.hypot(r[0][k] - x, r[0][k + 1] - z) < s + 14) return true; return false; })) continue;   // keep the targets free
       f(r, h, close, q >> 1);
     }
   }
+  const railway = SD.buildRails({ map, addSolid, poly, tiles, shapesOf, TILE, noTrees: (f) => { onRails = f; } });      // train tracks and the metro: js/rails.js
   const houseId = (r, n) => (n * 7 + Math.abs(Math.round(r[0][0]))) % 499;          // every house has its own number: js/facade.js makes its style from it
   const keepFree = (r) => LAND.some((p) => { if (p.y) return false; for (let k = 0; k < r.length; k += 2) if (Math.hypot(r[k] - p.x, r[k + 1] - p.z) < p.r + 1) return true; return false; });
   const monuments = SD.buildMonuments({ map, DATA, numbers, bytes, poly, addSolid, pile, rgb, tallOf, realOf, wallMat: (u) => houseMat(u), keepFree });      // the famous buildings: js/monuments.js
@@ -311,7 +314,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   treeMat.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (instanceMatrix * vec4(position, 1.0)).xyz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot; ${HD.NOISE}`).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= 0.35 + 0.9 * vnoise(vSpot.xz * 1.3 + vSpot.y);'); };
   const GREENS = ['#a9ab7e', '#8f9a6a', '#bdb486', '#9ca376', '#84926a'].map((h) => new THREE.Color(h)), ob = new THREE.Object3D();
   const gone = new Set(new Uint32Array(bytes(SD.STREET_MAP.noTrees).buffer));      // these trees would stand in the middle of a road
-  const noTree = (q, x, z) => gone.has(q) || (((x > -52 && x < 14 && z > -670 && z < -370) || wet(x, z) || [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]].filter(([a, b]) => wet(x + a, z + b)).length > 3 || LAND.some((p) => !p.y && Math.hypot(p.x - x, p.z - z) < p.r + 7) || PADS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 4.5)) && !!gone.add(q));      // and no trees in the water, or where you land
+  const noTree = (q, x, z) => gone.has(q) || ((onRails(x, z) || (x > -52 && x < 14 && z > -670 && z < -370) || wet(x, z) || [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [-3, 3], [3, -3], [-3, -3]].filter(([a, b]) => wet(x + a, z + b)).length > 3 || LAND.some((p) => !p.y && Math.hypot(p.x - x, p.z - z) < p.r + 7) || PADS.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 4.5)) && !!gone.add(q));      // and no trees in the water, or where you land
   // every tree: where it stands, and how high it is (measured with a laser from a plane)
   function treeOf(w, q) { const o = (w.at + q) * 3, a = spots[o], b = spots[o + 1], k = U.clamp(spots[o + 2] / 5 / 12.2, 0.42, 1.8), s = Math.min(1.25, 0.45 + 0.55 * k); return { a, b, x: w.i * TT + a * 2 + 1, z: w.j * TT + b * 2 + 1, k, w: s * (0.9 + (a * 5 % 9) * 0.03), d: s * (0.9 + (b * 3 % 9) * 0.03) }; }
   function makeTrees(w) {
@@ -334,7 +337,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
 
   // ---------- life in the streets: js/streets.js ----------
   streets = SD.buildStreets({ map, detail: photos.detail, bytes, wallsOf: shapesOf, treesOf, ready: (x, z) => solidAt(x, z), touching: (x, h, z) => { solidAt(x, z); const c = SD.World.solidIn(map, x, 5, z); return c && Math.abs(c.y1 - h) < 7 ? c : null; } });
-  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); growGrove(p, SD.Player.state); fronts.update(p, near_, false, dt); };
+  SD.streets = streets; map.live = (dt, p) => { const y_ = SD.Player.pos; youAt.value.set(y_.x, y_.y + 1, y_.z); streets.update(dt, p, SD.Player.state, tiles); growGrass(p); growGrove(p, SD.Player.state); fronts.update(p, near_, false, dt); if (rails) rails.update(dt, p, near_, SD.Player.state); };
 
   // Build what is close, hide or throw away what is far. "all" = do everything now (while loading).
   const done = { x: 1e9, z: 1e9 };
@@ -405,7 +408,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
     if (n > 0) ways.push({ x: -Math.sign(p.x), z: 0, push: ax - n }, { x: 0, z: -Math.sign(p.z), push: az - n });
     const w = ways.sort((q, r) => q.push - r.push)[0]; w.push += 0.02; return w;
   };
-  map.bump = (p) => towerBump(p) || (SD.Player.state === 'ground' ? streets.bump(p) : null);
+  map.bump = (p) => towerBump(p) || (rails && rails.bump(p)) || (SD.Player.state === 'ground' ? streets.bump(p) : null);
   const floor = (w, hole, y0, y1) => { const e = (w - hole) / 2, m = (w + hole) / 4; for (const s of [-1, 1]) { box(s * m, 0, e, w, y0, y1); box(0, s * m, hole, e, y0, y1); } };
   floor(70, 26, 54, 60); floor(40, 11, 112, 118); box(0, 0, 17, 17, 273, 279);                   // the three platforms (the first two have a hole in the middle!)
   map.spot = (p) => (Math.abs(p.x) < 36 && Math.abs(p.z) < 36 && p.y > 50 ? { title: 'On the Eiffel Tower!', name: 'Landing on the Eiffel Tower', points: SD.S.towerLanding } : Math.abs(p.x - 1230) < 24 && Math.abs(p.z + 1175) < 24 && p.y > 40 ? { title: 'On the Arc de Triomphe!', name: 'Landing on the Arc de Triomphe', points: SD.S.towerLanding } : null);
@@ -414,6 +417,7 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   // what is here? (for the warning after a crash)
   const NAMES = [[0, 0, 105, 'tower'], [1230, -1174.6, 34, 'arch'], [2345.9, 1937.3, 34, 'pyramid'], [2445.2, 3293.9, 75, 'church'], [1718.4, 3626.4, 62, 'dome'], [671, 1197.4, 48, 'dome'], [2992.1, 862.7, 85, 'opera'], [4731.1, 294.4, 55, 'church'], [3167, 2835, 95, 'museum'], [2260, 1985, 210, 'museum'], [2480, 2160, 130, 'museum'], ...monuments.spots];
   map.nameOf = (p, e) => {
+    { const n = rails && (e.kind === 'wall' || p.y > 3) ? rails.nameOf(p) : ''; if (n) return n; }
     for (const [x, z, r, n] of NAMES) if (Math.hypot(p.x - x, p.z - z) < r && (e.kind === 'wall' || p.y > 5)) return n;
     if (e.kind !== 'wall' && p.y < 1.9) { if (map.rise(p.x, p.z) > 0.03) return 'bridge'; if (grassHere(p.x, p.z) > 0) return 'grass'; return ''; }
     if (wet(p.x, p.z)) return 'boat'; if (e.kind !== 'wall') return 'roof'; return p.y > 48 || map.tallAt(p.x, p.z) > 52 ? 'skyscraper' : 'house';
@@ -467,6 +471,9 @@ SD.buildParis = function ({ map, U, rnd, add, mat, box, poly, target, addSolid }
   }
   for (const [id, d] of decks) d.mesh(houseMat(pieces.has(id) ? pieces.get(id).uni : none));
   { const o = floors.mesh(streets.deckRoad), n = o.geometry.attributes.position.count, w = new Uint8Array(n * 2); for (let i = 0; i < n; i++) w[i * 2] = 22; o.geometry.setAttribute('way', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); o.geometry.setAttribute('what', new THREE.BufferAttribute(w, 2)); o.renderOrder = 0.5; }      // stone floor on every bridge
+  // train tracks, the metro on its iron bridges, and trains: js/rails.js
+  { const street = (x, z, m) => { const t = streets.tiles.get(Math.floor(x / 500) * 1000 + Math.floor(z / 500)); if (t) for (const r of t.roads) { if (r.kind > 5) continue; const w = r.W / 2 + m; if (x < r.x0 - w || x > r.x1 + w || z < r.z0 - w || z > r.z1 + w) continue; const p = r.p; for (let q = 3; q < r.n * 3; q += 3) { const ax = p[q - 3], az = p[q - 2], ex = p[q] - ax, ez = p[q + 1] - az, k = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); if (Math.hypot(x - ax - ex * k, z - az - ez * k) < w) return true; } } return false; };
+    rails = map.rails = railway.build({ crossed: street, free: (x, z) => !street(x, z, 0.7) }); }
   // stone railings
   {
     const d = new Int16Array(bytes(SD.STREET_MAP.rails).buffer), k = SD.STREET_MAP.unit, pos = [], nor = [], uv = [];

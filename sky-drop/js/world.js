@@ -452,7 +452,7 @@ SD.World = (function () {
   }
 
   return {
-    init, use, update, floorAt, bump, wallAt, inWall, solidIn, balloonAt, showRings, targets, maps,
+    init, use, update, floorAt, bump, wallAt, inWall, inPoly, solidIn, balloonAt, showRings, targets, maps,
     lavaAt: (p) => !!M.lava && M.lava(p),
     landAt: (x, z) => M.floor(x, z).y,
     bare(at) { if (M.bare) M.bare(at); },          // no grass here: [x, z, how wide] (in the hole you made)
