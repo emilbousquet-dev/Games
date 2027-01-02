@@ -98,9 +98,14 @@ def reach(g, s):
 best = set()
 for s in [A[i] for i in np.argsort([math.hypot(*(np.array(a) * UNIT - (400, -1200))) + (1e9 if not dr[0] else 0) for a, dr in zip(A, drive)])[:6]]:
     r = reach(fwd, s) & reach(back, s); best = r if len(r) > len(best) else best
+net = {q: 0 for q in best}; done_ = set(best)      # net = which road network is this crossing in? 0 = Paris. There are more, like the one of La Défense
+for s in sorted(set(fwd) | set(back)):
+    if s in done_: continue
+    r = reach(fwd, s) & reach(back, s); done_ |= r
+    if len(r) >= 30: n_ = len(set(net.values())); net.update({q: n_ for q in r}); log('another road network', len(r), 'crossings near', [round(v) for v in np.mean([list(q) for q in r], axis=0) * UNIT])
 count = 0; out = []
 for i, e in enumerate(edges):
-    f_, b_ = (bool(drive[i][q]) and A[i] in best and B[i] in best for q in (0, 1)); count += f_ or b_; k = e[0]; w = width[i]; L = shapely.length(line[i])
+    f_, b_ = (bool(drive[i][q]) and A[i] in net and net[A[i]] == net.get(B[i]) for q in (0, 1)); count += f_ or b_; k = e[0]; w = width[i]; L = shapely.length(line[i])
     park = k in (3, 4) and math.hypot(P[i][:, 0].mean() * UNIT, P[i][:, 1].mean() * UNIT - 330) > 95 and w > 6.2 and L > 22 and least[i] > w / 2 + 0.2 and not e[3]; both = park and w > 8.4 and (e[1] + e[2] == 1)
     out.append((int(k) | f_ << 3 | b_ << 4 | bool(e[3]) << 5 | bool(park) << 6 | bool(both) << 7, round(w * 10), P[i]))
 log('cars can drive on', count, 'pieces,', round(sum(shapely.length(line[i]) for i in range(len(line)) if out[i][0] & 24) / 1000), 'km. All:', round(shapely.length(line).sum() / 1000), 'km', collections.Counter(o[0] & 7 for o in out))
